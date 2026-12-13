@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
@@ -8,6 +8,18 @@ using System.Windows.Forms;
 using System.Runtime.InteropServices;
 class TestDesk:Desk {
  internal TestDesk(string dir):base(true,dir){}
+ internal void CheckHitAreas(){
+  Refresh();
+  foreach(var area in targets){
+   var box=area.rect;
+   if(box.Left<0||box.Right>W+1||box.Top<0||box.Bottom>H+1||box.Width<10||box.Height<10)throw new Exception("Control bounds "+area.name+" "+box);
+   foreach(var next in targets){
+    if(area==next)continue;
+    var overlap=RectangleF.Intersect(box,next.rect);
+    if(overlap.Width>2&&overlap.Height>2)throw new Exception("Overlap "+area.name+" / "+next.name);
+   }
+  }
+ }
  internal void ClickAt(int x,int y){
   var m=new MouseEventArgs(MouseButtons.Left,1,Px(x),Px(y),0);
   OnMouseDown(m);OnMouseUp(m);Application.DoEvents();
@@ -225,6 +237,18 @@ class Tests {
    var v2State=v2Vault.Read();Assert(v2State.Rules[0].New==1664,"v2 disk migration");
    v2Vault.Save(v2State,new Profile());Assert(File.ReadAllText(v2Vault.v2)==v2sample,"v2 file unchanged");
    string v21=Directory.CreateDirectory(Path.Combine(dir,"v21")).FullName;
+   var vault26=new Profiles(Directory.CreateDirectory(Path.Combine(dir,"v26")).FullName);
+   File.WriteAllText(vault26.v26,imported.Pack());
+   var state26=vault26.Read();Assert(state26.Rules.Single().New==1664,"v2.6 settings");
+   vault26.Save(state26,new Profile());Assert(File.ReadAllText(vault26.v26)==imported.Pack(),"v2.6 not overwritten");
+   var vault25=new Profiles(Directory.CreateDirectory(Path.Combine(dir,"v25")).FullName);
+   File.WriteAllText(vault25.v25,imported.Pack());
+   var state25=vault25.Read();Assert(state25.Rules.Single().New==1664,"v2.5 settings");
+   vault25.Save(state25,new Profile());Assert(File.ReadAllText(vault25.v25)==imported.Pack(),"v2.5 not overwritten");
+   var vault24=new Profiles(Directory.CreateDirectory(Path.Combine(dir,"v24")).FullName);
+   File.WriteAllText(vault24.v24,imported.Pack());
+   var state24=vault24.Read();Assert(state24.Rules.Single().New==1664,"v2.4 settings");
+   vault24.Save(state24,new Profile());Assert(File.ReadAllText(vault24.v24)==imported.Pack(),"v2.4 not overwritten");
    var vault23=new Profiles(Directory.CreateDirectory(Path.Combine(dir,"v23")).FullName);
    File.WriteAllText(vault23.v23,imported.Pack());
    var state23=vault23.Read();Assert(state23.Rules.Single().New==1664,"v2.3 settings");
@@ -286,6 +310,12 @@ class Tests {
     d.query.Text="Alt+空格";Assert(d.Current.key==288,"lookup alt");
     d.query.Text="";d.SetMode(0);d.RefreshRows();
     if(args.Length>0){using(var bmp=new Bitmap(d.Width,d.Height)){d.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));bmp.Save(args[0]);}}
+    Console.WriteLine("DWM acrylic enabled: "+d.acrylic);
+    using(var notice=new Notice("请确认操作","确认替换当前管家配置？\n\n操作前会自动保存当前版本。只导入你信任的文件。",true)){
+     notice.StartPosition=FormStartPosition.Manual;notice.Location=new Point(-30000,-30000);notice.Show();Application.DoEvents();
+     if(args.Length>0)using(var bmp=new Bitmap(notice.Width,notice.Height)){notice.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));bmp.Save(args[0]+".notice.png");}
+     notice.Close();
+    }
     using(var pick=new Picker(288,false)){
      pick.StartPosition=FormStartPosition.Manual;pick.Location=new Point(-30000,-30000);pick.ShowInTaskbar=false;pick.Show();Application.DoEvents();
      if(args.Length>0){using(var bmp=new Bitmap(pick.Width,pick.Height)){pick.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));bmp.Save(args[0]+".picker.png");}}
@@ -299,25 +329,28 @@ class Tests {
     if(args.Length>0)using(var bmp=new Bitmap(d.Width,d.Height)){d.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));bmp.Save(args[0]+".app.png");}
     d.Keyboard(Keys.Escape);d.SelectIndex(6);
     using(var bmp=new Bitmap(d.Width,d.Height)){d.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));}
-    d.ClickAt(110,349);Assert(d.Current.key==1604,"row click");
+    d.CheckHitAreas();d.ClickAt(116,196);Assert(d.mode==7,"all via navigation");d.Refresh();
+    d.ClickAt(37,96);d.CheckHitAreas();Assert(d.ControlsReady().Contains("nav:0")&&d.ControlsReady().Contains("导入配置"),"compact navigation");
+    d.ClickAt(37,96);d.Refresh();d.ClickAt(109,147);Assert(d.mode==0,"home via navigation");d.Refresh();
+    d.ClickAt(365,398);Assert(d.Current.key==1604,"row click");
     d.Wheel(5);Assert(d.first==5,"wheel down");d.Wheel(-8);Assert(d.first==0,"wheel up");
     d.Keyboard(Keys.Down);Assert(d.Current.key==1601,"down key");
-    d.ClickAt(180,170);Assert(d.query.Visible,"search focus");
+    d.ClickAt(446,210);Assert(d.query.Visible,"search focus");
     d.query.Text="Alt+Space";Application.DoEvents();Assert(d.Current.key==288,"query selection");
     d.Keyboard(Keys.Escape);Assert(d.query.Text==""&&d.mode==0,"clear search");
     d.SetMode(7);Assert(d.mode==7,"all");d.SetMode(0);
     Console.WriteLine("UI command regions, selection, scrolling, keyboard navigation and reset PASS");
-    d.ClickAt(151,232);
+    d.ClickAt(389,270);
     Assert(d.query.Text=="Alt+"&&d.ResultCount==1216,"Alt filter");
-    d.ClickAt(389,234);Assert(d.query.Text=="Alt+Space"&&d.Current.key==288&&d.ResultCount==1,"Alt+Space mouse");
+    d.ClickAt(578,270);Assert(d.query.Text=="Alt+Space"&&d.Current.key==288&&d.ResultCount==1,"Alt+Space mouse");
     if(args.Length>0)using(var bmp=new Bitmap(d.Width,d.Height)){d.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));bmp.Save(args[0]+".search.png");}
-    d.ClickAt(389,234);Assert(d.query.Text=="Alt+","deselect space");
-    d.ClickAt(151,232);Assert(d.query.Text=="","deselect alt");
-    d.ClickAt(222,233);d.ClickAt(74,233);
+    d.ClickAt(578,270);Assert(d.query.Text=="Alt+","deselect space");
+    d.ClickAt(389,270);Assert(d.query.Text=="","deselect alt");
+    d.ClickAt(445,270);d.ClickAt(327,270);
     Assert(d.query.Text=="Ctrl+Shift+"&&d.ResultCount==608,"combination order");
     d.query.AppendText("d");Assert(d.Current.key==1604&&d.ResultCount==1,"modifier and typing");
     d.ComposeKey(37,false);Assert(d.Current.key==1573,"direction key");
-    d.ClickAt(917,233);Assert(d.query.Text.Length==0&&d.mode==0,"clear");
+    d.ClickAt(1015,270);Assert(d.query.Text.Length==0&&d.mode==0,"clear");
     d.query.Text="Ctrl+Shift+F16";d.Refresh();
     Assert(d.Current.key==1663&&d.ControlsReady().Contains("toggleKey"),"switch ready");
     d.profiles.Read();d.ClickAt(1430,472);
@@ -341,9 +374,12 @@ class Tests {
     Assert(d.rules.Any(r=>r.Old==1663&&!r.AllowOriginal&&!r.DisableNew),"mapping restored");
     d.ApplyProfile(new Profile());d.Keyboard(Keys.Escape);d.SetMode(0);d.SelectIndex(6);d.Wheel(-100);
     Console.WriteLine("click composition, key switches, rule isolation and persistence PASS");
+    d.ClientSize=new Size(920,615);Application.DoEvents();d.CheckHitAreas();
+    d.ClientSize=new Size(1480,1000);Application.DoEvents();d.CheckHitAreas();
+    Console.WriteLine("Fluent navigation and control bounds, compact, minimum and full size PASS");
     d.ClientSize=new Size(1100,722);Application.DoEvents();
     if(args.Length>0){using(var bmp=new Bitmap(d.Width,d.Height)){d.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));bmp.Save(args[0]+".small.png");}}
-    d.ClickAt(150,233);d.ClickAt(389,233);
+    d.ClickAt(389,270);d.ClickAt(578,270);
     Assert(d.Current.key==288&&d.ResultCount==1,"small layout composition");
     d.Keyboard(Keys.Escape);
     d.ApplyProfile(copy);d.SetMode(5);Assert(d.Current!=null&&d.rules.Count==2,"rule filter");

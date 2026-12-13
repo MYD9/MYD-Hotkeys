@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -78,14 +78,14 @@ partial class Desk {
    labels.Add(g.Key+(exe!=""&&!exe.Equals(g.Key+".exe",StringComparison.OrdinalIgnoreCase)?"   ·   "+exe:"")+"     "+g.Select(b=>b.key).Distinct().Count()+" 组");
    tags.Add(g.Key);
   }
-  MenuAt(labels,tags.IndexOf(appFilter),x,204,i=>SetSoftware(tags[i]));
+  MenuAt(labels,tags.IndexOf(appFilter),x,238,i=>SetSoftware(tags[i]));
  }
  void SoftwareBox(){
   float x=searchEnd+13,w=171;
-  bool hot=Add("appFilter",x,146,w,54,inv==null?null:(Action)(()=>AppsAt(x)));
+  bool hot=Add("appFilter",x,184,w,50,inv==null?null:(Action)(()=>AppsAt(x)));
   bool on=appFilter!="";
-  Box(x,146,w,54,12,on?pale:hot?back:paper,on?teal:line,1.5f);
-  string s=on?appFilter.Replace("PowerToys 命令面板","命令面板").Replace("PowerToys Run","PT Run"):"按软件";
-  Txt(s,x+6,173,w-36,19,on?teal:ink,on,1);IconAt("down",x+w-22,173,19,on?teal:ink);
+  Box(x,184,w,50,6,on?softBlue:hot?back:paper,on?accent:line,1.5f);
+  string s=on?appFilter.Replace("PowerToys 命令面板","命令面板").Replace("PowerToys Run","PT Run"):"全部软件";
+  Txt(s,x+6,209,w-36,19,ink,on,1);IconAt("down",x+w-22,209,19,ink);
  }
 }

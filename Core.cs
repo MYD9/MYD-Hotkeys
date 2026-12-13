@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,7 +8,7 @@ using System.Text;
 using System.ComponentModel;
 using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("MYD 快捷键管家")]
-[assembly:System.Reflection.AssemblyVersion("2.4.0.0")]
+[assembly:System.Reflection.AssemblyVersion("2.7.1.0")]
 static class Key {
  internal static Dictionary<int,string> names=new Dictionary<int,string>();
  internal static int[] Watch;

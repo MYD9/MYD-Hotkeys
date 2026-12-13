@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -40,7 +40,7 @@ partial class Desk {
   focus=-1;Invalidate();
  }
  void ChooseMain(float x){
-  var menu=new ContextMenuStrip{ShowImageMargin=false,Font=new Font("Microsoft YaHei UI",10.5f),BackColor=paper,ForeColor=ink};
+  var menu=MenuGlass();
   int current;Compose.Read(query.Text,out current);
   var pending=new HashSet<int>(Key.names.Keys);
   Action<string,IEnumerable<int>> group=(title,nums)=>{
@@ -52,7 +52,7 @@ partial class Desk {
     it.Click+=delegate{Run(()=>ComposeKey(key,false));};
     parent.DropDownItems.Add(it);
    }
-   if(parent.DropDownItems.Count!=0)menu.Items.Add(parent);
+   if(parent.DropDownItems.Count!=0){StylePopup(parent.DropDown);menu.Items.Add(parent);}
   };
   group("方向与导航",new[]{37,38,39,40,33,34,36,35,45,46});
   group("常用特殊键",new[]{32,9,13,27,8,44,19,20,144,145,93});
@@ -66,29 +66,30 @@ partial class Desk {
   group("浏览器与媒体",Enumerable.Range(166,18));
   group("其他键",pending.OrderBy(k=>k).ToArray());
   menu.Closed+=delegate{if(IsHandleCreated&&!IsDisposed)BeginInvoke((Action)menu.Dispose);};
-  menu.Show(this,new Point(Px(x),Px(256)));
+  menu.Show(this,new Point(Px(x),Px(294)));
  }
  void QuickStrip(){
   int main;int mask=Compose.Read(query.Text,out main);
-  float x=35;int[] specials={32,9,13,27,8};string[] labels={"空格","Tab","Enter","Esc","退格"};
+  float x=content;int[] specials={32,9,13,27,8};string[] labels={"空格","Tab","Enter","Esc","退格"};
+  float ratio=Math.Min(1.21f,(leftEnd-x-151)/544f);
   for(int i=0;i<9;i++){
    bool mod=i<4;int k=mod?Compose.Bits[i]:specials[i-4];
    string name=mod?Compose.Names[i]:labels[i-4];
-   float w=new float[]{72,64,78,66,73,62,78,60,70}[i];
+   float w=new float[]{51,46,59,52,55,49,61,50,55}[i]*ratio;
    bool chosen=mod?(mask&k)!=0:main==k;
-   bool hot=Add("chip:"+name,x,214,w,39,()=>ComposeKey(k,mod));
-   Box(x,214,w,39,10,chosen?pale:hot?C(0xeef3f7):back,chosen?teal:line,chosen?1.6f:1);
-   Txt(name,x,233,w,17,chosen?teal:secondary,chosen,1,mod||i==5||i==6||i==7);
-   x+=w+9;if(i==3){Stroke(line,1.2f,x+2,221,x+2,246);x+=13;}
+   bool hot=Add("chip:"+name,x,251,w,40,()=>ComposeKey(k,mod));
+   Box(x,251,w,40,6,chosen?accent:hot?pale:paper,chosen?accent:line,1.25f);
+   Txt(name,x,271,w,17,chosen?paper:ink,false,1,mod||i==5||i==6||i==7);
+   x+=w+6*ratio;if(i==3)x+=10*ratio;
   }
   bool more=main!=0&&!specials.Contains(main);
-  float mx=x;
-  bool active=Add("moreKeys",mx,214,leftEnd-mx-72,39,()=>ChooseMain(mx));
-  Box(mx,214,leftEnd-mx-72,39,10,more?pale:active?C(0xeef3f7):back,more?teal:line);
-  Txt(more?Key.Name(main):"更多键",mx+3,233,leftEnd-mx-105,16.5f,more?teal:secondary,more,1);
-  IconAt("down",leftEnd-91,233,16,more?teal:secondary);
-  bool clear=Add("clearKeys",leftEnd-66,214,66,39,ResetSearch);
-  Txt("清空",leftEnd-66,233,66,17,clear?teal:secondary,false,1);
+  float mx=x,extra=Math.Min(115,leftEnd-mx-53);
+  bool active=Add("moreKeys",mx,251,extra,40,()=>ChooseMain(mx));
+  Box(mx,251,extra,40,6,more?accent:active?pale:paper,more?accent:line,1.25f);
+  Txt(more?Key.Name(main):"更多键",mx+3,271,extra-25,16,more?paper:ink,false,1);
+  IconAt("down",mx+extra-15,271,15,more?paper:ink);
+  bool clear=Add("clearKeys",mx+extra,251,53,40,ResetSearch);
+  Txt("清空",mx+extra,271,53,17,clear?secondary:accent,false,1);
  }
  internal static bool IsOn(Rule rule,int k){
   return rule==null||(rule.Old==k?rule.AllowOriginal:!rule.DisableNew);
@@ -112,10 +113,9 @@ partial class Desk {
  void SingleSwitch(int k,float x,float y,float w){
   bool allowed=Key.Allow(k),on=IsOn(RuleFor(k),k);
   bool hot=Add("toggleKey",x,y,w,54,allowed?(Action)(()=>{var row=Current;if(row!=null)Flip(row.key);}):null);
-  Box(x,y,w,54,12,!allowed?back:hot?(on?pale:C(0xf3f5f7)):paper,hot?teal:line,1.3f);
+  if(hot)Box(x,y,w,54,11,pale);
   string s=!allowed?"保护按键":on?(RuleFor(k)!=null&&RuleFor(k).New==k&&!paused?"改键中":"已放行"):paused?"暂停拦截":!engine.Live?"未运行":engine.Count(k)>0?"已命中":"待验证";
-  Txt(s,x+16,y+27,w-107,20,!allowed?muted:on?teal:paused?secondary:danger,true,1);
-  float sx=x+w-88;Color track=!allowed?C(0xcdd2d9):on?teal:C(0x8b95a2);
-  Box(sx,y+11,63,32,16,track);Dot(sx+(on?47:16),y+27,12,paper);
+  Txt(s,x+1,y+27,w-68,18,!allowed?muted:paused&&!on?secondary:ink,false,1);
+  Switch(x+w-57,y+13,55,28,on&&allowed,allowed);
  }
 }

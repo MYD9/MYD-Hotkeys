@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -42,10 +42,13 @@ class Profile {
  }
 }
 class Profiles {
- internal readonly string active,previous,legacy,snapshot,v2,v2prev,v21,v21prev,v22,v22prev,v23,v23prev;
+ internal readonly string active,previous,legacy,snapshot,v2,v2prev,v21,v21prev,v22,v22prev,v23,v23prev,v24,v24prev,v25,v25prev,v26,v26prev;
  string loaded;
  internal Profiles(string dir){
-  active=Path.Combine(dir,"MYD-Hotkeys-v2.4.profile.json");previous=Path.Combine(dir,"MYD-Hotkeys-v2.4.previous.json");
+  active=Path.Combine(dir,"MYD-Hotkeys-v2.7.profile.json");previous=Path.Combine(dir,"MYD-Hotkeys-v2.7.previous.json");
+  v26=Path.Combine(dir,"MYD-Hotkeys-v2.6.profile.json");v26prev=Path.Combine(dir,"MYD-Hotkeys-v2.6.previous.json");
+  v25=Path.Combine(dir,"MYD-Hotkeys-v2.5.profile.json");v25prev=Path.Combine(dir,"MYD-Hotkeys-v2.5.previous.json");
+  v24=Path.Combine(dir,"MYD-Hotkeys-v2.4.profile.json");v24prev=Path.Combine(dir,"MYD-Hotkeys-v2.4.previous.json");
   v23=Path.Combine(dir,"MYD-Hotkeys-v2.3.profile.json");v23prev=Path.Combine(dir,"MYD-Hotkeys-v2.3.previous.json");
   v22=Path.Combine(dir,"MYD-Hotkeys-v2.2.profile.json");v22prev=Path.Combine(dir,"MYD-Hotkeys-v2.2.previous.json");
   v21=Path.Combine(dir,"MYD-Hotkeys-v2.1.profile.json");v21prev=Path.Combine(dir,"MYD-Hotkeys-v2.1.previous.json");
@@ -54,6 +57,9 @@ class Profiles {
  }
  internal Profile Read(){
   if(File.Exists(active)){loaded=Store.Load(active);return Profile.Parse(loaded);}
+  if(File.Exists(v26))return Profile.Parse(Store.Load(v26));
+  if(File.Exists(v25))return Profile.Parse(Store.Load(v25));
+  if(File.Exists(v24))return Profile.Parse(Store.Load(v24));
   if(File.Exists(v23))return Profile.Parse(Store.Load(v23));
   if(File.Exists(v22))return Profile.Parse(Store.Load(v22));
   if(File.Exists(v21))return Profile.Parse(Store.Load(v21));
@@ -63,7 +69,7 @@ class Profiles {
   p.Check();return p;
  }
  internal void Export(string path,Profile p){
-  if(new[]{active,previous,legacy,snapshot,v2,v2prev,v21,v21prev,v22,v22prev,v23,v23prev}.Any(f=>Path.GetFullPath(f).Equals(Path.GetFullPath(path),StringComparison.OrdinalIgnoreCase)))throw new Exception("请选择另一个名称，避免覆盖运行配置。");
+  if(new[]{active,previous,legacy,snapshot,v2,v2prev,v21,v21prev,v22,v22prev,v23,v23prev,v24,v24prev,v25,v25prev,v26,v26prev}.Any(f=>Path.GetFullPath(f).Equals(Path.GetFullPath(path),StringComparison.OrdinalIgnoreCase)))throw new Exception("请选择另一个名称，避免覆盖运行配置。");
   if(!String.Equals(Path.GetExtension(path),".json",StringComparison.OrdinalIgnoreCase))throw new Exception("请使用 .json 文件。");
   Store.Write(path,p.Pack());
  }

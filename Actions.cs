@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Drawing;
 using System.Linq;
@@ -59,8 +59,8 @@ partial class Desk {
  readonly Stack<Edit> edits=new Stack<Edit>();
  readonly Engine engine=new Engine();
  void Notify(string s){status=s;Invalidate();}
- void Info(string s){MessageBox.Show(this,s,"MYD 快捷键管家",MessageBoxButtons.OK,MessageBoxIcon.Information);}
- bool Confirm(string s){return MessageBox.Show(this,s,"请确认操作",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.OK;}
+ void Info(string s){Notice.ShowText(this,"MYD 快捷键管家",s);}
+ bool Confirm(string s){return Notice.ShowText(this,"请确认操作",s,true);}
  void HideTray(){Hide();tray.ShowBalloonTip(1800,"快捷键管家","双击托盘图标恢复窗口，右键可以暂停或退出。",ToolTipIcon.Info);}
  void Reveal(){ShowInTaskbar=true;Show();WindowState=FormWindowState.Normal;Activate();}
  internal bool LoadState(string loginToken){
@@ -133,7 +133,7 @@ partial class Desk {
   ApplyProfile(next);ResetSearch();if(rules.Count>0)SetMode(5);Notify((recover?"已恢复":"已导入")+"管家配置。如需撤回，点击“恢复配置”。");
  }
  void Help(){
-  Info("顶部或托盘菜单可设置开机自启动。登录后收到托盘，移动或移除程序前请先关闭此选项。\n\n用“按软件”筛选已识别的应用，也可搜索进程名、EXE 路径、软件名或功能，例如 Microsoft.CmdPal.UI.exe。点击搜索框下方按键可拼出组合，点“更多键”选择方向键、字母等。只选修饰键可筛选所有含它的组合。也可输入 Ctrl+Shift+D、Alt+空格 或软件名。Ctrl+F 搜索，Esc 清空，F5 重扫。滚轮或方向键浏览。悬停配置来源可查看路径。\n\n可注册仅表示本轮可临时注册。已注册可能包含系统保留。152 个虚拟键 × 16 种修饰组合，跳过调试保留 F12 系列。进程状态与配置仅供排查。\n\n下方“仅此软件”选择来源，在确认前退出目标软件。关闭绑定只改该项，重新启动软件后验证。保留 .myd-off- 备份以便重新启用。命令面板等使用“移开原键”，需选择替代键。退出管家后保留。上方全局放行开关影响全部软件。每次应用规则后可按一次目标键查看“本键命中”。未命中时可点“重启拦截”。命中后仍弹出时请在“仅此软件”调整绑定。命令面板也可在它的设置中修改激活快捷键。放行只表示管家不拦截。关闭只在规则运行时拦截，不会改写原应用。全局改键默认让新键触发原键，同时屏蔽原键。原键和新键可分别开关，改键关系会保留。禁用不释放注册，无法分离同键的两个应用。提权窗口、系统保护键和驱动可能不响应。关闭窗口停止拦截，收到托盘保持运行。仅在启用规则时使用键盘钩子，不记录输入。\n\n修改或删除原绑定前先退出相关软件。只支持部分格式。当前会话可撤销，应用开关可跨会话恢复，其他修改重启后用 .bak 手动恢复。\n\n导出配置包含规则、暂停状态和已保存快照。恢复配置回到上次变更前。配置文件位于 EXE 旁。第三方程序原配置独立于管家配置。导出清单仅保存筛选结果。\n\n"+(inv==null?"":DateTime.Now.ToString("yyyy-MM-dd")+"    已检查 "+inv.links+" 个快捷方式\n"+string.Join("\n",inv.issues.Take(5))));
+  Info("左下角或托盘菜单可设置开机自启动。登录后收到托盘，移动或移除程序前请先关闭此选项。\n\n用搜索框右侧的“全部软件”筛选已识别的应用，也可搜索进程名、EXE 路径、软件名或功能，例如 Microsoft.CmdPal.UI.exe。点击搜索框下方按键可拼出组合，点“更多键”选择方向键、字母等。只选修饰键可筛选所有含它的组合。也可输入 Ctrl+Shift+D、Alt+空格 或软件名。Ctrl+F 搜索，Esc 清空，F5 重扫。滚轮或方向键浏览。悬停配置来源可查看路径。\n\n可注册仅表示本轮可临时注册。已注册可能包含系统保留。152 个虚拟键 × 16 种修饰组合，跳过调试保留 F12 系列。进程状态与配置仅供排查。\n\n下方“仅此软件”选择来源，在确认前退出目标软件。关闭绑定只改该项，重新启动软件后验证。保留 .myd-off- 备份以便重新启用。命令面板等使用“移开原键”，需选择替代键。退出管家后保留。上方全局放行开关影响全部软件。每次应用规则后可按一次目标键查看“本键命中”。未命中时可点“重启拦截”。命中后仍弹出时请在“仅此软件”调整绑定。命令面板也可在它的设置中修改激活快捷键。放行只表示管家不拦截。关闭只在规则运行时拦截，不会改写原应用。全局改键默认让新键触发原键，同时屏蔽原键。原键和新键可分别开关，改键关系会保留。禁用不释放注册，无法分离同键的两个应用。提权窗口、系统保护键和驱动可能不响应。关闭窗口停止拦截，收到托盘保持运行。仅在启用规则时使用键盘钩子，不记录输入。\n\n修改或删除原绑定前先退出相关软件。只支持部分格式。当前会话可撤销，应用开关可跨会话恢复，其他修改重启后用 .bak 手动恢复。\n\n导出配置包含规则、暂停状态和已保存快照。恢复配置回到上次变更前。配置文件位于 EXE 旁。第三方程序原配置独立于管家配置。导出清单仅保存筛选结果。\n\n"+(inv==null?"":DateTime.Now.ToString("yyyy-MM-dd")+"    已检查 "+inv.links+" 个快捷方式\n"+string.Join("\n",inv.issues.Take(5))));
  }
 
  void SetRule(){

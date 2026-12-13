@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -17,7 +17,7 @@ class Picker:Surface {
  }
  void Ok(){
   if(next==old||!Key.Allow(next))return;
-  if(Key.Probe(next)!=0&&MessageBox.Show(this,"组合已占用或无法验证，可能覆盖其他功能，仍要继续？","新键冲突",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+  if(Key.Probe(next)!=0&&!Notice.ShowText(this,"新键冲突","组合已占用或无法验证，可能覆盖其他功能，仍要继续？",true))return;
   result=next;DialogResult=DialogResult.OK;
  }
  protected override bool Movable(float x,float y){return y<72&&x<550;}
@@ -25,19 +25,19 @@ class Picker:Surface {
   if(keys==Keys.Escape){DialogResult=DialogResult.Cancel;return true;}return base.ProcessCmdKey(ref m,keys);
  }
  protected override void PaintScreen(){
-  g.Clear(paper);Txt(Text,30,40,515,24,ink,true);
+  Box(2,2,W-4,H-4,13,White(170));Brand(25,17,44);Txt(Text,86,40,462,24,ink,true);
   Add("x",560,16,48,48,Close);IconAt("x",584,40,19,ink);Line(0,77,W);
   Txt("原键",33,126,92,18,secondary);Chord(old,115,126,470,false);
   Txt("新键",33,202,86,18,secondary);
   for(int i=0;i<4;i++){
    int ix=i;float x=114+86*i;bool enabled=(next>>8&bits[i])!=0;
    bool h=Add(labels[i],x,178,76,48,()=>{next^=bits[ix]*256;UpdateHint();});
-   Box(x,178,76,48,11,enabled?pale:h?back:paper,enabled?teal:line,1.4f);Txt(labels[i],x,202,76,18,enabled?teal:ink,true,1,true);
+   Box(x,178,76,48,6,enabled?accent:h?pale:paper,enabled?accent:line,1.4f);Txt(labels[i],x,202,76,18,enabled?paper:ink,true,1,true);
   }
   Add("key",458,178,144,48,()=>MenuAt(vals.Select(v=>Key.Name(v)),Array.IndexOf(vals,next&255),458,227,i=>{next=(next&3840)|vals[i];UpdateHint();}));
-  Box(458,178,144,48,11,back,line);Txt(Key.Name(next&255),469,202,98,19,ink,true);IconAt("down",578,202,20,ink);
+  Box(458,178,144,48,6,paper,line);Txt(Key.Name(next&255),469,202,98,19,ink,true);IconAt("down",578,202,20,ink);
   Txt(direct?"写入原配置    "+Key.Name(next):"按 "+Key.Name(next)+"  →  触发 "+Key.Name(old),33,271,566,20,ink,true);
-  Txt(hint,33,307,570,17,probed==0?teal:secondary);ButtonAt("取消","",319,349,126,46,Close);
+  Txt(hint,33,307,570,17,probed==0?ink:secondary);ButtonAt("取消","",319,349,126,46,Close);
   ButtonAt("继续","",460,349,142,46,next!=old&&Key.Allow(next)?(Action)Ok:null,1);
  }
  internal static int Ask(Form parent,int old,bool direct,int suggestion=0){using(var f=new Picker(old,direct,suggestion))return f.ShowDialog(parent)==DialogResult.OK?f.result:0;}

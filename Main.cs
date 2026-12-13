@@ -11,7 +11,7 @@ class Program {
   string token=args.Length==2&&args[0]=="--startup"?args[1]:null;
   SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
   bool first;using(var mutex=new Mutex(true,@"Local\MYD-Hotkeys-v1",out first)){
-   if(!first){if(token==null)MessageBox.Show("快捷键管家已运行，请从托盘图标打开。","快捷键管家");return;}
+   if(!first){if(token==null)Notice.ShowText(null,"快捷键管家","快捷键管家已运行，请从托盘图标打开。");return;}
    try{using(var window=new Desk(false,null,token))Application.Run(window);}
    catch(Exception e){MessageBox.Show(e.Message,"快捷键管家");}
   }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.IO;
 using System.Text;
@@ -99,10 +99,10 @@ partial class Desk {
   catch(Exception e){Info("规则已保存，但启动项未同步。登录时可能需重新确认规则。\n"+e.Message);ReadStartup();}
  }
  void StartupButton(){
-  float x=W-784;
-  bool hot=Add("开机自启动",x,31,193,50,ToggleStartup);
-  Box(x,31,193,50,12,hot?pale:paper,startupOn?teal:line,1.2f);
-  Txt(startupIssue!=""?"启动项异常":otherVersion!=null?"切换启动项":"开机自启动",x+8,56,117,19,startupIssue!=""?danger:startupOn?teal:ink,false,1);
-  Box(x+132,42,48,28,14,startupOn?teal:C(0x98a3b0));Dot(x+(startupOn?166:146),56,10,paper);
+  float y=H-182;
+  bool hot=Add("开机自启动",9,y,243,52,ToggleStartup);
+  if(hot)Box(9,y,243,52,7,Tint(ink,10));
+  Txt(startupIssue!=""?"启动项异常":otherVersion!=null?"切换启动项":"开机自启动",30,y+26,147,19,startupIssue!=""?danger:ink);
+  Switch(177,y+12,55,28,startupOn);
  }
 }
