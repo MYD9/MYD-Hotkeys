@@ -92,11 +92,17 @@ partial class Desk {
   Txt("清空",mx+extra,271,53,17,clear?secondary:accent,false,1);
  }
  internal static bool IsOn(Rule rule,int k){
+  if(rule!=null&&rule.Scope!=null)return rule.Scope.Paused;
   return rule==null||(rule.Old==k?rule.AllowOriginal:!rule.DisableNew);
  }
  internal void Flip(int key){
   if(!Key.Allow(key))return;
-  Rule old=RuleFor(key);bool enable=!IsOn(old,key);
+  Rule old=RuleFor(key);
+  if(old!=null&&old.Scope!=null){
+   var next=AppPolicy.Make(old.Scope.Mode,old.Scope.Apps,!old.Scope.Paused);
+   SaveScope(key,next);return;
+  }
+  bool enable=!IsOn(old,key);
   var copy=old==null?new Rule(key,0):new Rule(old.Old,old.New){AllowOriginal=old.AllowOriginal,DisableNew=old.DisableNew};
   if(key==copy.Old)copy.AllowOriginal=enable;else copy.DisableNew=!enable;
   var list=rules.Where(v=>v!=old).ToList();
@@ -115,6 +121,11 @@ partial class Desk {
   bool hot=Add("toggleKey",x,y,w,54,allowed?(Action)(()=>{var row=Current;if(row!=null)Flip(row.key);}):null);
   if(hot)Box(x,y,w,54,11,pale);
   string s=!allowed?"保护按键":on?(RuleFor(k)!=null&&RuleFor(k).New==k&&!paused?"改键中":"已放行"):paused?"暂停拦截":!engine.Live?"未运行":engine.Count(k)>0?"已命中":"待验证";
+  Rule active=RuleFor(k);
+  if(active!=null&&active.Scope!=null){
+   on=!active.Scope.Paused;
+   s=!on?"已停用":paused?"已暂停":!engine.Live?"未运行":"已启用";
+  }
   Txt(s,x+1,y+27,w-68,18,!allowed?muted:paused&&!on?secondary:ink,false,1);
   Switch(x+w-57,y+13,55,28,on&&allowed,allowed);
  }

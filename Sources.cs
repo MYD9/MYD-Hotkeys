@@ -18,7 +18,7 @@ class Row {
  internal string State {get{return error==0?"可临时注册":error==1409?"已注册 / 保留":error==-12?"调试保留":"探测异常 "+error;}}
  internal string Summary {get{return items.Count==0?(system==""?"尚未定位":system):string.Join("   /   ",items.Select(b=>b.app+" · "+b.action+(b.off?"（"+b.scope+"）":"")));}}
 }
-class Inventory {
+partial class Inventory {
  internal Dictionary<int,Row> rows=new Dictionary<int,Row>();
  internal List<string> issues=new List<string>();
  internal int links;
@@ -33,8 +33,8 @@ class Inventory {
   if(!rows.ContainsKey(k))return;
   rows[k].items.Add(new Binding{app=app,action=action,scope=scope,path=path,key=k,field=field,process=process,kind=kind});
  }
- internal void Try(string path,Action action){
-  try{if(File.Exists(path)||Directory.Exists(path))action();}catch(Exception e){issues.Add(Path.GetFileName(path)+" · "+e.GetType().Name);}
+ internal void Try(string path,Action action,bool config=true){
+  try{if(File.Exists(path)||Directory.Exists(path)){action();if(config&&File.Exists(path)&&!path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase)&&!path.EndsWith(".url",StringComparison.OrdinalIgnoreCase))scannedFiles.Add(path);}}catch(Exception e){issues.Add(Path.GetFileName(path)+" · "+e.GetType().Name);}
  }
  static Map Read(string path){return Store.Json().Deserialize<Map>(Store.Load(path));}
  static string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -109,10 +109,9 @@ class Inventory {
     }}
    AppSwitch.Discover(this,everything,"ev","Everything","Everything",f=>f=="file_copy_full_name_to_clipboard_keys"?"复制完整路径":f.Substring(0,f.Length-5).Replace('_',' '));
   });
-  string terminal=local+@"\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json";
-  Try(terminal,delegate{var list=Read(terminal)["keybindings"] as System.Collections.IEnumerable;foreach(Map x in list)Add(Key.Parse(Get(x,"keys")),"Windows Terminal",Get(x,"id"),"应用内",terminal);});
+  Extra(on);
   string code=home+@"\.codex\keybindings.json";
-  Try(code,delegate{foreach(var x in Store.Json().Deserialize<Map[]>(Store.Load(code)))Add(Key.Parse(Get(x,"key")),"Codex",Get(x,"command"),"本地配置",code);});
+  Try(code,delegate{foreach(var x in Store.Json().Deserialize<Map[]>(Store.Load(code)))Add(Key.Parse(Get(x,"key")),"Codex",Get(x,"command"),"本地配置",code,"","Codex");});
   foreach(string browser in new[]{"Edge","Chrome"}){
    var baseDir=local+(browser=="Edge"?@"\Microsoft\Edge\User Data\":@"\Google\Chrome\User Data\");
    Try(baseDir,delegate{
@@ -126,7 +125,7 @@ class Inventory {
         if(!pair.Key.StartsWith("windows:")||!seen.Add(pair.Key))continue;
         Map x=pair.Value as Map;string id=Get(x,"extension"),name=Get(Obj(Obj(set,id),"manifest"),"name");
         if(name.StartsWith("__MSG")||name=="")name="扩展 "+id.Substring(0,Math.Min(id.Length,8));
-        Add(Key.Parse(pair.Key.Substring(8)),browser+" · "+name.Split(new[]{" - "},StringSplitOptions.None)[0],Get(x,"command_name"),Get(x,"global")=="True"?"全局配置":"浏览器内",file);
+        Add(Key.Parse(pair.Key.Substring(8)),browser+" · "+name.Split(new[]{" - "},StringSplitOptions.None)[0],Get(x,"command_name"),Get(x,"global")=="True"?"全局配置":"浏览器内",file,"",browser=="Edge"?"msedge":"chrome");
        }});
      }
     }});
@@ -144,8 +143,8 @@ class Inventory {
     }else{var match=Regex.Match(Store.Load(f),@"(?im)^HotKey=(\d+)");int.TryParse(match.Groups[1].Value,out z);}
     if(ext==".lnk"&&z==0)AppSwitch.Discover(this,f,"link","快捷方式","",x=>Path.GetFileNameWithoutExtension(f));
     links++;if(z!=0)Add((z&255)+((z&256)!=0?1024:0)+(z&512)+((z&1024)!=0?256:0),"快捷方式",Path.GetFileNameWithoutExtension(f),"启动热键",f,"","",ext==".lnk"?"link":"");
-   });
-  });
+   },false);
+  },false);
  }
  internal void Scan(){
   for(int m=0;m<16;m++)foreach(int v in Key.names.Keys){
@@ -154,9 +153,7 @@ class Inventory {
   foreach(string item in "Alt+Space 活动窗口菜单|Win+E 文件资源管理器|Win+S 搜索|Win+V 剪贴板|Win+Tab 任务视图|Win+R 运行|Win+Shift+S 截图|Win+Shift+R 录屏|Win+L 锁定|Win+D 桌面|Win+I 设置|Win+X 快速链接|Win+A 快速设置|Win+G 游戏栏|Win+P 投影|Win+K 投放|Win+Space 切换输入法|Win+Z 贴靠布局|Win+H 语音输入|Ctrl+Shift+Esc 任务管理器|Ctrl+Alt+Delete 安全选项|Ctrl+Esc 开始菜单|Alt+Tab 切换窗口|Alt+F4 关闭窗口|Alt+PrintScreen 截取窗口".Split('|')){
    var a=item.Split(' ');rows[Key.Parse(a[0])].system="Windows · "+a[1];}
   Apps();
-  foreach(var name in rows.Values.SelectMany(r=>r.items).Select(b=>b.process).Where(n=>!String.IsNullOrEmpty(n)).Distinct()){
-   try{var found=Process.GetProcessesByName(name);if(found.Length>0)processes.Add(name);foreach(var p in found)p.Dispose();}catch{issues.Add("进程状态不可用");}
-  }
+  InspectProcesses();
   foreach(var n in new[]{Environment.SpecialFolder.DesktopDirectory,Environment.SpecialFolder.CommonDesktopDirectory,Environment.SpecialFolder.StartMenu,Environment.SpecialFolder.CommonStartMenu})Links(Environment.GetFolderPath(n),0);
  }
 }

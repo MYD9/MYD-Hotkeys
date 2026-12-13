@@ -66,7 +66,7 @@ partial class Desk {
   if(main!=0||mask!=0){if(!Compose.Match(r.key,mask,main))return false;}
   if(appFilter==""&&!typed)return true;
   bool rowMatch=typed&&(Key.Clean(Key.Name(r.key)).Contains(q)||Key.Clean(r.system).Contains(q));
-  if(rowMatch&&appFilter==""&&mode!=8)return true;
+  if(appFilter==""&&mode!=8&&(rowMatch||typed&&Rule.Search(RuleFor(r.key),query.Text)))return true;
   return r.items.Any(b=>(mode!=8||b.off)&&(appFilter==""||Software.Group(b)==appFilter)&&(!typed||rowMatch||Software.Match(b,query.Text)));
  }
  void AppsAt(float x){

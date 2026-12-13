@@ -11,9 +11,9 @@ class Profile {
  public bool Paused {get;set;}
  public string SnapshotTime {get;set;}
  public Dictionary<string,string> Snapshot {get;set;}
- public Profile(){Format="MYD-Hotkeys";Version=3;Rules=new List<Rule>();SnapshotTime="";}
+ public Profile(){Format="MYD-Hotkeys";Version=4;Rules=new List<Rule>();SnapshotTime="";}
  internal void Check(){
-  if(Format!="MYD-Hotkeys"||Version!=3||Rules==null||Rules.Count>2432||Rules.Any(r=>r==null))throw new InvalidDataException("配置版本或规则列表无效。");
+  if(Format!="MYD-Hotkeys"||Version!=4||Rules==null||Rules.Count>2432||Rules.Any(r=>r==null))throw new InvalidDataException("配置版本或规则列表无效。");
   Rule.Validate(Rules);
   if(SnapshotTime==null||SnapshotTime.Length>35||SnapshotTime.Any(Char.IsControl))throw new InvalidDataException("快照时间格式错误。");
   if(Snapshot!=null){
@@ -33,19 +33,29 @@ class Profile {
   if(records==null)throw new InvalidDataException("规则列表无效。");
   foreach(object item in records){
    var r=item as Map;
-   if(r!=null&&r.Count==4&&(!r.ContainsKey("AllowOriginal")||!r.ContainsKey("DisableNew")||!(r["AllowOriginal"] is bool)||!(r["DisableNew"] is bool)))throw new InvalidDataException("快捷键开关值无效。");
-   if(r==null||(r.Count!=2&&r.Count!=4)||!r.ContainsKey("Old")||!r.ContainsKey("New")||!(r["Old"] is int)||!(r["New"] is int))throw new InvalidDataException("规则键值无效或不完整。");
+   if(r!=null&&r.Count==5){
+    if(!r.ContainsKey("Scope")||r["Scope"]!=null&&(legacy||!(map["Version"] is int)||(int)map["Version"]!=4))throw new InvalidDataException("规则范围格式无效。");
+    if(r["Scope"]!=null){
+     var scope=r["Scope"] as Map;
+     if(scope==null||scope.Count!=3||!scope.ContainsKey("Mode")||!(scope["Mode"] is string)||!scope.ContainsKey("Paused")||!(scope["Paused"] is bool)||!scope.ContainsKey("Apps")||!(scope["Apps"] is object[])||((object[])scope["Apps"]).Any(x=>!(x is string)))throw new InvalidDataException("应用清单格式错误。");
+    }
+   }
+   if(r!=null&&r.Count>=4&&(!r.ContainsKey("AllowOriginal")||!r.ContainsKey("DisableNew")||!(r["AllowOriginal"] is bool)||!(r["DisableNew"] is bool)))throw new InvalidDataException("快捷键开关值无效。");
+   if(r==null||(r.Count!=2&&r.Count!=4&&r.Count!=5)||!r.ContainsKey("Old")||!r.ContainsKey("New")||!(r["Old"] is int)||!(r["New"] is int))throw new InvalidDataException("规则键值无效或不完整。");
   }
   Profile p=legacy?new Profile{Rules=serializer.Deserialize<List<Rule>>(text),Snapshot=keep==null?null:keep.Snapshot,SnapshotTime=keep==null?"":keep.SnapshotTime,Paused=keep!=null&&keep.Paused}:serializer.Deserialize<Profile>(text);
-  if(p.Version==2)p.Version=3;
+  if(p.Version==2||p.Version==3)p.Version=4;
   p.Check();return p;
  }
 }
 class Profiles {
- internal readonly string active,previous,legacy,snapshot,v2,v2prev,v21,v21prev,v22,v22prev,v23,v23prev,v24,v24prev,v25,v25prev,v26,v26prev;
+ internal readonly string active,previous,legacy,snapshot,v2,v2prev,v21,v21prev,v22,v22prev,v23,v23prev,v24,v24prev,v25,v25prev,v26,v26prev,v27,v27prev,v28,v28prev,v29,v29prev;
  string loaded;
  internal Profiles(string dir){
-  active=Path.Combine(dir,"MYD-Hotkeys-v2.7.profile.json");previous=Path.Combine(dir,"MYD-Hotkeys-v2.7.previous.json");
+  active=Path.Combine(dir,"MYD-Hotkeys-v2.10.profile.json");previous=Path.Combine(dir,"MYD-Hotkeys-v2.10.previous.json");
+  v29=Path.Combine(dir,"MYD-Hotkeys-v2.9.profile.json");v29prev=Path.Combine(dir,"MYD-Hotkeys-v2.9.previous.json");
+  v28=Path.Combine(dir,"MYD-Hotkeys-v2.8.profile.json");v28prev=Path.Combine(dir,"MYD-Hotkeys-v2.8.previous.json");
+  v27=Path.Combine(dir,"MYD-Hotkeys-v2.7.profile.json");v27prev=Path.Combine(dir,"MYD-Hotkeys-v2.7.previous.json");
   v26=Path.Combine(dir,"MYD-Hotkeys-v2.6.profile.json");v26prev=Path.Combine(dir,"MYD-Hotkeys-v2.6.previous.json");
   v25=Path.Combine(dir,"MYD-Hotkeys-v2.5.profile.json");v25prev=Path.Combine(dir,"MYD-Hotkeys-v2.5.previous.json");
   v24=Path.Combine(dir,"MYD-Hotkeys-v2.4.profile.json");v24prev=Path.Combine(dir,"MYD-Hotkeys-v2.4.previous.json");
@@ -57,6 +67,9 @@ class Profiles {
  }
  internal Profile Read(){
   if(File.Exists(active)){loaded=Store.Load(active);return Profile.Parse(loaded);}
+  if(File.Exists(v29))return Profile.Parse(Store.Load(v29));
+  if(File.Exists(v28))return Profile.Parse(Store.Load(v28));
+  if(File.Exists(v27))return Profile.Parse(Store.Load(v27));
   if(File.Exists(v26))return Profile.Parse(Store.Load(v26));
   if(File.Exists(v25))return Profile.Parse(Store.Load(v25));
   if(File.Exists(v24))return Profile.Parse(Store.Load(v24));
@@ -68,8 +81,11 @@ class Profiles {
   if(File.Exists(snapshot)){p.Snapshot=Store.Json().Deserialize<Dictionary<string,string>>(Store.Load(snapshot));p.SnapshotTime=File.GetLastWriteTime(snapshot).ToString("MM-dd HH:mm");}
   p.Check();return p;
  }
+ internal bool Reserved(string path){
+  return new[]{active,previous,legacy,snapshot,v2,v2prev,v21,v21prev,v22,v22prev,v23,v23prev,v24,v24prev,v25,v25prev,v26,v26prev,v27,v27prev,v28,v28prev,v29,v29prev}.Any(f=>Path.GetFullPath(f).Equals(Path.GetFullPath(path),StringComparison.OrdinalIgnoreCase));
+ }
  internal void Export(string path,Profile p){
-  if(new[]{active,previous,legacy,snapshot,v2,v2prev,v21,v21prev,v22,v22prev,v23,v23prev,v24,v24prev,v25,v25prev,v26,v26prev}.Any(f=>Path.GetFullPath(f).Equals(Path.GetFullPath(path),StringComparison.OrdinalIgnoreCase)))throw new Exception("请选择另一个名称，避免覆盖运行配置。");
+  if(Reserved(path))throw new Exception("请选择另一个名称，避免覆盖运行配置。");
   if(!String.Equals(Path.GetExtension(path),".json",StringComparison.OrdinalIgnoreCase))throw new Exception("请使用 .json 文件。");
   Store.Write(path,p.Pack());
  }

@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 partial class Desk:Surface {
  internal readonly TextBox query=new TextBox();
  internal int mode,index,source,first;
- readonly string[] filters={"常用与已登记","已注册或保留","七组关注键","多项配置同键","有软件配置","我的全局规则","与快照不同","全部组合","已关闭或移开"};
+ readonly string[] filters={"常用与已登记","已注册或保留","七组关注键","多项配置同键","有软件配置","我的全局规则","与快照不同","全部组合","已关闭或移开","冲突排查"};
  List<Row> shown=new List<Row>();
  internal Row Current{get{return index>=0&&index<shown.Count?shown[index]:null;}}
  internal Binding Selected{get{return Current==null?null:Current.items.ElementAtOrDefault(source);}}
@@ -23,7 +23,7 @@ partial class Desk:Surface {
  readonly Timer timer=new Timer();
  readonly ToolTip tips=new ToolTip{AutoPopDelay=11000,InitialDelay=450};
  internal Desk(bool test=false,string dir=null,string loginToken=null){
-  Text="MYD 快捷键管家 2.7.1";canSize=true;
+  Text="MYD 快捷键管家 2.10";canSize=true;
   profiles=new Profiles(dir??AppDomain.CurrentDomain.BaseDirectory);
   var a=Screen.PrimaryScreen.WorkingArea;
   using(var dc=CreateGraphics())natural=Math.Max(.72f,dc.DpiX/144f);
@@ -53,6 +53,7 @@ partial class Desk:Surface {
    else if(loginToken!=null)Reveal();
    tray.Text=paused?"MYD 快捷键管家 · 已暂停":"MYD 快捷键管家";
    Scan();
+   Agent.Listen(this);
   };
   int count=0;timer.Interval=400;timer.Tick+=delegate{if(engine.hits!=count){count=engine.hits;Invalidate();}if(engine.failed!=0){engine.failed=0;Notify("改键输入未成功，请检查目标窗口权限。");tray.ShowBalloonTip(3000,Text,status,ToolTipIcon.Warning);}};timer.Start();
  }
@@ -76,9 +77,9 @@ partial class Desk:Surface {
   string q=Key.Clean(query.Text);int main;int mask=Compose.Read(q,out main);
   shown=inv.rows.Values.Where(r=>{
    bool watch=Key.Watch.Contains(r.key),has=RuleFor(r.key)!=null;
-   if(!(mode==0&&(r.error==1409||watch||has||r.items.Count>0)||mode==1&&r.error==1409||mode==2&&watch||mode==3&&r.items.Count(t=>!t.off)>1||mode==4&&r.items.Count>0||mode==5&&has||mode==6&&Diff(r)||mode==7||mode==8&&r.items.Any(v=>v.off)))return false;
+   if(!(mode==0&&(r.error==1409||watch||has||r.items.Count>0)||mode==1&&r.error==1409||mode==2&&watch||mode==3&&r.items.Count(t=>!t.off)>1||mode==4&&r.items.Count>0||mode==5&&has||mode==6&&Diff(r)||mode==7||mode==8&&r.items.Any(v=>v.off)||mode==9&&AtRisk(r)))return false;
    return Matches(r,q,mask,main);
-  }).OrderBy(r=>Key.Watch.Contains(r.key)?Array.IndexOf(Key.Watch,r.key):RuleFor(r.key)!=null?7:r.key==324?8:r.items.Count>1?9:r.items.Count>0?10:r.error!=0?11:12).ThenBy(r=>r.key).ToList();
+  }).OrderBy(r=>mode==9&&Grade(r)=="high"?-1:Key.Watch.Contains(r.key)?Array.IndexOf(Key.Watch,r.key):RuleFor(r.key)!=null?7:r.key==324?8:r.items.Count>1?9:r.items.Count>0?10:r.error!=0?11:12).ThenBy(r=>r.key).ToList();
   first=0;SelectIndex(shown.FindIndex(r=>r.key==keep));readyList=true;
   if(mode==6&&baseline==null)Notify("请先保存一次快照，更新应用后重新扫描。");
   else {status="";Invalidate();}
@@ -87,6 +88,7 @@ partial class Desk:Surface {
  void ResetSearch(){appFilter="";query.Clear();ActiveControl=null;query.Visible=false;SetMode(0);}
  protected override bool ProcessCmdKey(ref Message m,Keys k){
   if(k==(Keys.Control|Keys.F)){FocusSearch();return true;}
+  if(k==Keys.Escape&&testing){cancelTest=true;return true;}
   if(k==Keys.Escape){ResetSearch();return true;}
   if(k==Keys.F5){Scan();return true;}
   if(k==Keys.F1){Help();return true;}
@@ -108,6 +110,8 @@ partial class Desk:Surface {
   string tip="";int i;
   if(hovered=="开机自启动")tip=startupIssue!=""?startupIssue:otherVersion!=null?"当前启动项指向 "+otherVersion:"登录 Windows 后自动运行并收到托盘。仅影响当前用户。";
   else if(hovered=="重启拦截")tip="重新加载当前全局规则，清零本轮计数。不会改写软件配置。";
+  else if(hovered=="应用范围"||hovered=="编辑范围")tip="选择前台进程，设置仅拦截或仅放行。管家运行时生效。";
+  else if(hovered=="toggleKey"&&Current!=null&&RuleFor(Current.key)!=null&&RuleFor(Current.key).Scope!=null)tip="启用或停用当前应用范围。停用时保留名单并放行。";
   else if(hovered=="toggleKey")tip="只控制管家的全局放行。点击后切换放行或拦截，影响所有应用。";
   else if(hovered=="appFilter")tip="选择已识别的软件，也可以在搜索框输入名称、进程名或 EXE 路径。";
   else if(hovered=="appSwitch")tip="只改选中软件的这一项。确认前退出目标软件，保存后重开该软件。";
@@ -131,7 +135,7 @@ partial class Desk:Surface {
  }
  protected override void Dispose(bool disposing){if(disposing){timer.Dispose();tray.Dispose();engine.Dispose();tips.Dispose();}base.Dispose(disposing);if(disposing&&searchFont!=null){searchFont.Dispose();searchFont=null;}}
  protected override bool Movable(float x,float y){return y<63&&x<W-198;}
- readonly string[] pages={"快捷键管理","已注册或保留","关注的快捷键","多项配置同键","软件绑定","全局规则","快照对比","全部组合","已关闭或移开"};
+ readonly string[] pages={"快捷键管理","已注册或保留","关注的快捷键","多项配置同键","软件绑定","全局规则","快照对比","全部组合","已关闭或移开","冲突排查"};
  void HeaderArea(){
   Brand(23,15,32);Txt("快捷键管家",69,31,330,18,ink);
   Caption("min",W-168,()=>WindowState=FormWindowState.Minimized);Caption(WindowState==FormWindowState.Maximized?"normal":"max",W-101,Maximize);Caption("x",W-34,Close);
@@ -155,8 +159,8 @@ partial class Desk:Surface {
  void Navigation(){
   NavLink("menu","导航","menu",73,()=>{compact=!compact;SizeUI();Invalidate();});
 
-  string[] icons={"keyboard","check","star","overlap","apps","shield","restore","list","banned"};
-  int[] order={0,7,1,2,3,4,8,5,6};
+  string[] icons={"keyboard","check","star","overlap","apps","shield","restore","list","banned","radar"};
+  int[] order={0,7,1,2,9,4,8,5,6};
   for(int i=0;i<order.Length;i++){
    int k=order[i];NavLink("nav:"+k,pages[k],icons[k],123+i*51,()=>SetMode(k),mode==k);
   }
@@ -201,7 +205,7 @@ partial class Desk:Surface {
  void Table(){
   float x=content,sw=leftEnd-x,c2=x+Math.Min(288,sw*.32f),c3=c2+127;
   Box(x,314,sw,barTop-314+57,10,paper,line,1.3f);
-  Txt("快捷键",x+21,342,150,17,secondary);Txt("系统探测",c2,342,113,17,secondary);Txt("应用与功能",c3,342,195,17,secondary);
+  Txt("快捷键",x+21,342,150,17,secondary);Txt("探测与风险",c2,342,113,17,secondary);Txt("应用与功能",c3,342,195,17,secondary);
   Line(x,369,leftEnd);
   if(shown.Count==0)Txt(!readyList?"正在读取配置…":mode==6?(baseline==null?"请先保存快照":"与快照一致"):"此范围没有匹配项",x,490,sw,21,muted,false,1);
   for(int i=0;i<visible&&i+first<shown.Count;i++){
@@ -210,14 +214,20 @@ partial class Desk:Surface {
    if(chosen||hot)Box(x+6,cy-rowH/2+2,sw-20,rowH-4,7,chosen?softBlue:back);
    if(chosen)Box(x+6,cy-13,4,26,2,accent);
    Chord(r.key,x+21,cy,c2-x-31,false);
+   string risk=Grade(r);
+   if(risk=="high"||risk=="medium"||risk=="low"){
+    Color flag=RiskColor(risk);
+    Dot(c2+6,cy,5,flag);Txt(Diagnostic.Label(risk),c2+22,cy,99,17,flag);
+   }else{
    if(r.error==0)Ring(c2+6,cy,4.8f,muted,1.35f);else Dot(c2+6,cy,5f,r.error==1409?accent:secondary);
    Txt(r.error==0?"可注册":r.error==1409?"已注册":r.error==-12?"保留键":"异常",c2+22,cy,97,17,r.error==0?secondary:ink);
+   }
    var b=chosen?Selected:r.items.ElementAtOrDefault(Preferred(r));string s=b==null&&r.system!=""?r.system:Short(b);
    if(b!=null&&b.off)s=(b.moved==0?"已关闭 · ":"已移开 · ")+s;
-   var rule=RuleFor(r.key);if(rule!=null)s=(paused?"暂停 · ":"")+(!IsOn(rule,r.key)?"拦截 · "+s:rule.New==r.key?"改键 → "+Key.Name(rule.Old):"原键可用 · "+s);
+   var rule=RuleFor(r.key);if(rule!=null&&rule.Scope!=null)s=(paused?"暂停 · ":"")+rule.Scope.Summary;else if(rule!=null)s=(paused?"暂停 · ":"")+(!IsOn(rule,r.key)?"拦截 · "+s:rule.New==r.key?"改键 → "+Key.Name(rule.Old):"原键可用 · "+s);
    IconAt(AppIcon(b),c3+12,cy,24,ink);
    float max=leftEnd-c3-59-(r.items.Count>1&&rule==null?47:0);
-   Txt(s,c3+35,cy,max,18,!paused&&!IsOn(rule,r.key)?danger:b==null&&rule==null?secondary:ink);
+   Txt(s,c3+35,cy,max,18,rule!=null&&rule.Scope!=null?accent:!paused&&!IsOn(rule,r.key)?danger:b==null&&rule==null?secondary:ink);
    if(r.items.Count>1&&rule==null){float bx=c3+35+Math.Min(max,Measure(s,18))+7;Box(bx,cy-13,40,26,6,White(160),line);Txt("+"+(r.items.Count-1),bx,cy,40,16,accent,false,1,true);}
   }
   if(shown.Count>visible){
@@ -234,8 +244,10 @@ partial class Desk:Surface {
   Txt(shown.Count.ToString("N0")+" 组",content+230,y,154,17,secondary);
   ButtonAt("导出","export",leftEnd-116,y-21,105,42,Export,4,18);
   string note=status!=""?status:appFilter!=""?"正在筛选 "+appFilter+"，点击“清空”取消筛选。":"Ctrl + F   搜索       F5   重新扫描";
-  Txt(note,content,H-34,W-content-60,16,secondary);
-  if(status==""&&appFilter==""&&(rules.Count>0||baseline!=null))Txt("规则 "+rules.Count+(paused?" · 已暂停":"")+(baseline==null?"":"    快照 "+baselineTime+" · "+diffCount+" 组变化"),W-470,H-34,431,16,secondary,false,2);
+  if(testing)note="实测中 · 请手动按 "+testName+"   "+remaining+" 秒    Esc 取消";
+  Txt(note,content,H-34,W-content-215,16,testing?accent:secondary);
+  ButtonAt("扫描来源","list",W-189,H-57,150,44,loading?null:(Action)SourcesInfo,4,17);
+  if(!testing&&status==""&&appFilter==""&&(rules.Count>0||baseline!=null))Txt("规则 "+rules.Count+(paused?" · 已暂停":"")+(baseline==null?"":"    快照 "+baselineTime+" · "+diffCount+" 组变化"),W-618,H-34,417,16,secondary,false,2);
  }
  void Inspector(){
   float x=rightX,w=rightW;
@@ -244,21 +256,32 @@ partial class Desk:Surface {
   var r=Current;if(r==null){Txt("请选择左侧的快捷键",x,272,w,21,muted);if(edits.Count!=0)ButtonAt("撤销上次修改","undo",x,300,206,46,Undo,3);return;}
   Box(x-22,372,w+44,199,10,paper,line,1.3f);
   Box(x-22,585,w+44,Math.Max(345,H-654),10,paper,line,1.3f);
-  Chord(r.key,x+2,273,w-6,true);
-  var rule=RuleFor(r.key);bool editRule=Key.Allow(r.key)&&(rule==null||rule.Old==r.key);
+  string grade=Grade(r);
+  Color risk=RiskColor(grade);
+  Box(x+w-103,201,103,32,6,Tint(risk,20));
+  Txt(Diagnostic.Label(grade),x+w-103,217,103,16,risk,false,1);
+  Chord(r.key,x+2,256,w-6,true);
+  var rule=RuleFor(r.key);
   string desc=rule!=null?rule.ToString():r.system!=""?r.system:r.State+"    ·    "+(r.items.Count>0?r.items.First().action:"暂无配置线索");
   if(rule==null&&Selected!=null&&Software.Executable(Selected)!="")desc=Software.Executable(Selected)+(inv.processes.Contains(Selected.process)?"    ·    进程运行中":"");
-  Txt(desc,x,330,w,17,secondary);
-  Txt("全局规则",x,408,112,21,ink,true);Txt(paused?"规则已暂停":"仅运行时生效",x+119,408,w-120,17,muted,false,2);
+  Txt(desc,x,294,w,16,secondary);
+  bool editRule=Key.Allow(r.key)&&(rule==null||rule.Old==r.key);
+  ButtonAt("诊断原因","search",x,311,(w-12)/2,38,loading?null:(Action)Explain,0,17);
+  ButtonAt("实测定位","radar",x+(w+12)/2,311,(w-12)/2,38,loading||testing||!Key.Allow(r.key)?null:(Action)MeasureKey,0,17);
+  bool scoped=rule!=null&&rule.Scope!=null;
+  Txt(scoped?"按应用过滤":"全局规则",x,404,131,20,ink,true);
+  Txt(paused?"已暂停":"运行时生效",x+120,404,w-256,16,secondary,false,1);
+  ButtonAt(scoped?"编辑范围":"应用范围","apps",x+w-134,384,134,40,Key.Allow(r.key)&&!testing?(Action)EditScope:null,0,17);
   float half=(w-18)/2;
-  ButtonAt("全局改键","edit",x,449,half,54,editRule?(Action)(()=>SetRule()):null,0,19);
+  if(scoped)ButtonAt(rule.Scope.Caption+" "+rule.Scope.Apps.Length+" 项","filter",x,449,half,54,EditScope,0,18);
+  else ButtonAt("全局改键","edit",x,449,half,54,editRule?(Action)(()=>SetRule()):null,0,19);
   SingleSwitch(r.key,x+half+18,449,half);
   ButtonAt("解除规则","undo",x,515,152,44,rule==null?null:(Action)Remove,3);
   if(rule!=null&&!paused&&(!IsOn(rule,r.key)||rule.New==r.key)){
    int count=engine.Count(r.key);
    Txt(!engine.Live?"未运行":count==0?"本键未命中":"本键命中 "+count+" 次",x+135,537,w-238,16,count>0?ink:secondary,false,1);
    ButtonAt("重启拦截","",x+w-102,517,102,40,RestartRules,4,17);
-  }else Txt(paused?"全局规则已暂停":"全局放行 · 不改变软件设置",x+149,537,w-149,15,secondary,false,2);
+  }else Txt(paused?"全局规则已暂停":scoped?"过滤停用 · 所有应用放行":"全局放行 · 不改变软件设置",x+149,537,w-149,15,secondary,false,2);
   Txt("仅此软件",x,615,141,21,ink,true);
   Txt(r.items.Count==0?"未找到软件配置":(AppSwitch.Can(Selected)?"退出管家仍保留":"配置来源")+"   ·   "+r.items.Count+" 项",x+138,615,w-138,17,secondary,false,2);
   var b=Selected;bool hot=Add("sources",x,645,w,46,b==null?null:(Action)(()=>MenuAt(r.items.Select(v=>v.ToString()),source,x,693,i=>{if(Current==r){source=i;Invalidate();}})));

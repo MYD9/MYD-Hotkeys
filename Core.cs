@@ -8,7 +8,7 @@ using System.Text;
 using System.ComponentModel;
 using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("MYD 快捷键管家")]
-[assembly:System.Reflection.AssemblyVersion("2.7.1.0")]
+[assembly:System.Reflection.AssemblyVersion("2.10.0.0")]
 static class Key {
  internal static Dictionary<int,string> names=new Dictionary<int,string>();
  internal static int[] Watch;
@@ -55,11 +55,19 @@ class Rule {
  public int Old {get;set;} public int New {get;set;}
  public bool AllowOriginal {get;set;}
  public bool DisableNew {get;set;}
+ internal static bool Search(Rule rule,string text){
+  return rule!=null&&rule.Scope!=null&&rule.Scope.Apps.Any(a=>a.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0);
+ }
+ public AppPolicy Scope {get;set;}
  public Rule(){} public Rule(int old,int next){Old=old;New=next;}
- public override string ToString(){return New==0?"已关闭 "+Key.Name(Old):Key.Name(New)+(DisableNew?" 已关闭 → ":" → ")+Key.Name(Old)+(AllowOriginal?" · 原键可用":" · 原键关闭");}
+ public override string ToString(){return Scope!=null?Key.Name(Old)+" · "+Scope.Summary:New==0?"已关闭 "+Key.Name(Old):Key.Name(New)+(DisableNew?" 已关闭 → ":" → ")+Key.Name(Old)+(AllowOriginal?" · 原键可用":" · 原键关闭");}
  internal static void Validate(IEnumerable<Rule> rules){
   HashSet<int> used=new HashSet<int>();
   if(rules.Any(r=>r==null||r.New==0&&(r.DisableNew||r.AllowOriginal)))throw new Exception("无效的快捷键状态。");
+  foreach(var r in rules)if(r.Scope!=null){
+   if(r.New!=0||r.AllowOriginal||r.DisableNew)throw new InvalidDataException("应用范围与改键规则不能合并。");
+   r.Scope.Validate();
+  }
   foreach(var r in rules)foreach(int k in r.New==0?new[]{r.Old}:new[]{r.Old,r.New}){
    if(!Key.Allow(k))throw new Exception("不支持 "+Key.Name(k)+"。请使用带 Ctrl、Alt 或 Win 的组合键，避开系统保护键。");
    if(!used.Add(k))throw new Exception(Key.Name(k)+" 重复，无法让两条规则同时使用同一按键。");

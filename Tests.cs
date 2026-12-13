@@ -124,8 +124,16 @@ class Tests {
   demo.Add(288,"PowerToys Run","打开启动器","模块配置","","","PowerToys.PowerLauncher","pt");
   using(var d=new TestDesk(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")))){
    d.StartPosition=FormStartPosition.Manual;d.Location=new Point(-30000,-30000);d.ShowInTaskbar=false;d.Show();
-   d.FinishScan(demo);d.subtitle="示例数据   ·   2,432 组按键组合   ·   9 条配置";
+   demo.processes.Add("Microsoft.CmdPal.UI");demo.processes.Add("PowerToys.PowerLauncher");demo.pids["Microsoft.CmdPal.UI"]=new[]{5160};demo.pids["PowerToys.PowerLauncher"]=new[]{7020};d.FinishScan(demo);d.subtitle="示例数据   ·   2,432 组按键组合   ·   9 条配置";
    using(var bmp=new Bitmap(d.Width,d.Height)){d.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));bmp.Save(output,System.Drawing.Imaging.ImageFormat.Png);}
+   var report=Diagnostic.Build(demo,demo.rows[288],null,false,false,0);
+   using(var diag=new Notice("冲突诊断与解决建议 · 示例数据",report.Report(demo,demo.rows[288]),false){diagnosis=true,canMeasure=true}){
+    diag.StartPosition=FormStartPosition.Manual;diag.Location=new Point(-30000,-30000);diag.ShowInTaskbar=false;diag.Show();Application.DoEvents();
+    using(var shot=new Bitmap(diag.Width,diag.Height)){diag.DrawToBitmap(shot,new Rectangle(Point.Empty,shot.Size));shot.Save(output+".diagnosis.png",System.Drawing.Imaging.ImageFormat.Png);}
+    diag.Close();
+   }
+   ScopeTests.Preview(d,output);
+   d.SetMode(9);Assert(d.Current!=null&&d.Current.key==288,"risk navigation");
    d.Close();
   }
  }
@@ -169,6 +177,20 @@ class Tests {
  [STAThread] public static int Main(string[] args){
   try{
    SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+   if(args.Length>0&&args[0]=="--cli")return Agent.Run(args.Skip(1).ToArray());
+   if(args.Length==1&&args[0]=="--filter-test"){Receipt.TestFilter();Console.WriteLine("payload filter OK");return 0;}
+   if(args.Length==1&&args[0]=="--agent-test"){
+    bool first;using(var gate=new System.Threading.Mutex(true,Agent.MutexId,out first)){
+     if(!first)return 6;
+     string temp=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"MYD-agent-"+Guid.NewGuid().ToString("N"))).FullName;
+     using(var testWindow=new TestDesk(temp)){
+      testWindow.StartPosition=FormStartPosition.Manual;testWindow.Location=new Point(-30000,-30000);testWindow.ShowInTaskbar=false;
+      testWindow.Shown+=delegate{Agent.Listen(testWindow);Console.WriteLine("READY");};
+      Application.Run(testWindow);
+     }
+    }
+    return 0;
+   }
    if(args.Length==2&&args[0]=="--demo"){Demo(args[1]);return 0;}
    if(args.Length>0&&args[0]=="--icon"){using(var f=new Surface())f.MakeIcon(args[1]);return 0;}var data=new Inventory();data.Scan();
    Console.WriteLine("rows {0} bound {1} links {2} registered {3} issues {4}",data.rows.Count,data.rows.Values.Sum(r=>r.items.Count),data.links,data.rows.Values.Count(r=>r.error==1409),String.Join(", ",data.issues));
@@ -228,15 +250,47 @@ class Tests {
    var edit2=Edit.Apply(test,1601);File.AppendAllText(test.path," ");Reject(edit2.Undo);
    string dir=Path.Combine(Path.GetTempPath(),"MYD-profile-"+Guid.NewGuid().ToString("N"));
    Directory.CreateDirectory(dir);
-   TestCallback();AppCases(dir);StartupCases(dir);
+   TestCallback();AppCases(dir);StartupCases(dir);DiagnosisCases.Run(dir);ScopeTests.Run(dir);
+   {
+    string trial=Directory.CreateDirectory(Path.Combine(dir,"agent")).FullName;
+    string config=Path.Combine(trial,"sample.json");
+    var st=new StartupLink(trial,Application.ExecutablePath);
+    var dataSet=new Inventory();dataSet.rows[327]=new Row{key=327};
+    File.WriteAllText(config,"{\"OpenWindowHotkey\":{\"Key\":\"Alt + G\"},\"Other\":123}");
+    dataSet.Add(327,"Test","Demo","test",config,"OpenWindowHotkey","","st");
+    var binding=dataSet.rows[327].items.Single();string id=Cli.BindingId(binding);
+    Action<string[]> request=a=>new Cli(a).Run(new Profiles(trial),st,null,dataSet);
+    string prior=File.ReadAllText(config);
+    request(new[]{"app-disable",id});Assert(prior==File.ReadAllText(config),"dry run");
+    request(new[]{"app-disable",id,"--apply"});Assert(File.ReadAllText(config).Contains("None"),"disable ID");
+    dataSet.rows[327].items.Clear();AppSwitch.Discover(dataSet,config,"st","Test","",x=>"Demo");
+    binding=dataSet.rows[327].items.Single();Assert(binding.off,"find disabled ID");
+    Reject(()=>request(new[]{"app-enable",id,"--apply"}));
+    request(new[]{"app-enable",Cli.BindingId(binding),"--apply"});Assert(prior==File.ReadAllText(config),"enable ID");
+    request(new[]{"startup","on","--apply"});Assert(File.Exists(st.file),"CLI startup on");
+    request(new[]{"startup","off","--apply"});Assert(!File.Exists(st.file),"CLI startup off");
+    Console.WriteLine("CLI binding preview, isolated disable, stale ID, restore and startup PASS");
+   }
    var vault=new Profiles(dir);
    var v2sample="{\"Format\":\"MYD-Hotkeys\",\"Version\":2,\"Rules\":[{\"Old\":1663,\"New\":1664}],\"Paused\":true,\"Snapshot\":null,\"SnapshotTime\":\"\"}";
-   var imported=Profile.Parse(v2sample);Assert(imported.Rules.Count==1&&imported.Version==3&&!imported.Rules[0].AllowOriginal&&!imported.Rules[0].DisableNew,"v2 migration");
+   var imported=Profile.Parse(v2sample);Assert(imported.Rules.Count==1&&imported.Version==4&&!imported.Rules[0].AllowOriginal&&!imported.Rules[0].DisableNew,"v2 migration");
    var migDir=Directory.CreateDirectory(Path.Combine(dir,"v2"));
    var v2Vault=new Profiles(migDir.FullName);File.WriteAllText(v2Vault.v2,v2sample);
    var v2State=v2Vault.Read();Assert(v2State.Rules[0].New==1664,"v2 disk migration");
    v2Vault.Save(v2State,new Profile());Assert(File.ReadAllText(v2Vault.v2)==v2sample,"v2 file unchanged");
    string v21=Directory.CreateDirectory(Path.Combine(dir,"v21")).FullName;
+   var vault29=new Profiles(Directory.CreateDirectory(Path.Combine(dir,"v29")).FullName);
+   File.WriteAllText(vault29.v29,imported.Pack());
+   var state29=vault29.Read();Assert(state29.Rules.Single().New==1664,"v2.9 settings");
+   vault29.Save(state29,new Profile());Assert(File.ReadAllText(vault29.v29)==imported.Pack(),"v2.9 not overwritten");
+   var vault28=new Profiles(Directory.CreateDirectory(Path.Combine(dir,"v28")).FullName);
+   File.WriteAllText(vault28.v28,imported.Pack());
+   var state28=vault28.Read();Assert(state28.Rules.Single().New==1664,"v2.8 settings");
+   vault28.Save(state28,new Profile());Assert(File.ReadAllText(vault28.v28)==imported.Pack(),"v2.8 not overwritten");
+   var vault27=new Profiles(Directory.CreateDirectory(Path.Combine(dir,"v27")).FullName);
+   File.WriteAllText(vault27.v27,imported.Pack());
+   var state27=vault27.Read();Assert(state27.Rules.Single().New==1664,"v2.7 settings");
+   vault27.Save(state27,new Profile());Assert(File.ReadAllText(vault27.v27)==imported.Pack(),"v2.7 not overwritten");
    var vault26=new Profiles(Directory.CreateDirectory(Path.Combine(dir,"v26")).FullName);
    File.WriteAllText(vault26.v26,imported.Pack());
    var state26=vault26.Read();Assert(state26.Rules.Single().New==1664,"v2.6 settings");
@@ -273,7 +327,7 @@ class Tests {
    Reject(()=>Profile.Parse("{}"));Reject(()=>Profile.Parse("[{\"Old\":1604}]"));
    Reject(()=>Profile.Parse("[{\"Old\":1604,\"New\":1604}]"));
    Reject(()=>Profile.Parse("[{\"Old\":65,\"New\":0}]"));
-   Reject(()=>Profile.Parse(copy.Pack().Replace("\"Version\":3","\"Version\":9")));
+   Reject(()=>Profile.Parse(copy.Pack().Replace("\"Version\":4","\"Version\":9")));
    Reject(()=>vault.Export(vault.active,example));
    vault.Save(empty,copy);
    Assert(new Profiles(dir).Read().Rules.Count==2,"persistent");
@@ -322,7 +376,7 @@ class Tests {
      pick.Close();
     }
     d.Refresh();Application.DoEvents();
-    foreach(var name in new[]{"开机自启动","保存快照","导入配置","导出配置","恢复配置","全局改键","toggleKey","导出","收到托盘","重新扫描","filter","search","帮助"})
+    foreach(var name in new[]{"开机自启动","保存快照","导入配置","导出配置","恢复配置","全局改键","toggleKey","导出","收到托盘","重新扫描","filter","search","帮助","诊断原因","实测定位","nav:9"})
       Assert(d.ControlsReady().Contains(name),"hit region "+name);
     if(d.Selected!=null&&AppSwitch.Can(d.Selected))Assert(d.ControlsReady().Contains("appSwitch"),"app toggle region");
     d.query.Text="Ctrl+Shift+Z";

@@ -76,6 +76,7 @@ partial class Surface:Form {
   var state=g.Save();g.TranslateTransform(cx-dim*.5f,cy-dim*.5f);g.ScaleTransform(dim/24,dim/24);
   float n=1.65f;
   switch(type){
+   case "radar":Ring(12,12,8,color,n);Dot(12,12,2.7f,color);Stroke(color,n,12,1,12,6);Stroke(color,n,12,18,12,23);Stroke(color,n,1,12,6,12);Stroke(color,n,18,12,23,12);break;
    case "menu":for(int j=0;j<3;j++)Stroke(color,n,3,6+j*6,21,6+j*6);break;
    case "star":Stroke(color,n,12,2,15,9,22,9,17,14,18,21,12,17,6,21,7,14,2,9,9,9,12,2);break;
    case "overlap":Box(2,3,14,14,2,Color.Empty,color,n);Box(8,8,14,14,2,White(130),color,n);break;
@@ -138,7 +139,7 @@ partial class Surface:Form {
    if(Measure(text,19,false,true)>width)text=Key.Name(key).Replace("+"," + ");
    Txt(text,x,cy,width,Measure(text,19,false,true)>width?16:19,ink,false,0,true);return;
   }
-  string[] parts=Key.Name(key).Split('+');float fs=32,h=65,gap=43;
+  string[] parts=Key.Name(key).Split('+');float fs=25,h=43,gap=32;
   float[] widths=parts.Select(t=>Measure(t,fs,true,true)+55).ToArray();
   float factor=Math.Min(1,width/(widths.Sum()+gap*(parts.Length-1)));
   if(factor<.64f){Txt(Key.Name(key),x,cy,width,big?23:16,ink,true,0,true);return;}

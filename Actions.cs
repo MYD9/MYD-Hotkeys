@@ -90,11 +90,11 @@ partial class Desk {
  internal static string Finger(Row r){return r.error.ToString()+"|"+string.Join("|",r.items.Select(x=>x.ToString()).OrderBy(x=>x));}
  bool Diff(Row r){string value;return baseline!=null&&(!baseline.TryGetValue(Key.Name(r.key),out value)||value!=Finger(r));}
  Rule RuleFor(int k){return rules.FirstOrDefault(x=>x.Old==k||x.New==k);}
- internal void ApplyProfile(Profile next){
+ internal void ApplyProfile(Profile next,bool sync=true){
   next.Check();
   if(!next.Paused)engine.Apply(next.Rules);else engine.Dispose();
   try{profiles.Save(state,next);}catch{if(!paused)engine.Apply(rules);else engine.Dispose();throw;}
-  state=next;SyncStartup();tray.Text=paused?"MYD 快捷键管家 · 已暂停":"MYD 快捷键管家";
+  state=next;if(sync)SyncStartup();tray.Text=paused?"MYD 快捷键管家 · 已暂停":"MYD 快捷键管家";
   if(inv!=null){diffCount=inv.rows.Values.Count(Diff);RefreshRows();}
  }
  void Commit(List<Rule> candidate){

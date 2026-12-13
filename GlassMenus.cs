@@ -44,6 +44,7 @@ partial class Surface {
 }
 sealed class Notice:Surface {
  readonly string content;readonly bool confirm;
+ internal bool diagnosis,canLocate,canMeasure;
  float scroll,limit;
  internal Notice(string title,string body,bool ask){
   Text=title;content=body;confirm=ask;
@@ -88,6 +89,13 @@ sealed class Notice:Surface {
    Box(W-38,93+(box-h)*scroll/limit,6,h,3,Tint(ink,134));
   }
   ButtonAt("复制内容","list",27,H-69,141,45,()=>Clipboard.SetText(content),4,17);
+  if(diagnosis){
+   ButtonAt("定位配置","",175,H-69,120,44,canLocate?(Action)(()=>DialogResult=DialogResult.Yes):null,0,17);
+   ButtonAt("重新扫描","",305,H-69,120,44,()=>DialogResult=DialogResult.Retry,0,17);
+   ButtonAt("实测定位","",435,H-69,120,44,canMeasure?(Action)(()=>DialogResult=DialogResult.Ignore):null,0,17);
+   ButtonAt("完成","",W-105,H-69,86,44,()=>DialogResult=DialogResult.OK,1,17);
+   return;
+  }
   if(confirm)ButtonAt("取消","",W-288,H-70,120,48,()=>DialogResult=DialogResult.Cancel);
   ButtonAt(confirm?"确认":"知道了","",W-151,H-70,126,48,()=>DialogResult=DialogResult.OK,1);
  }

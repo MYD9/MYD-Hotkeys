@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
@@ -28,24 +28,32 @@ class Engine : IDisposable {
  readonly HashSet<int> held=new HashSet<int>();
  readonly HashSet<int> syntheticHeld=new HashSet<int>();
  readonly Dictionary<int,int> counters=new Dictionary<int,int>();
+ Dictionary<int,AppPolicy> scopes=new Dictionary<int,AppPolicy>();
+ readonly HashSet<int> passed=new HashSet<int>(),syntheticPassed=new HashSet<int>();
+ internal virtual string CurrentImage(){return ForegroundApp.Current();}
  int downBits;
  internal int Count(int key){lock(held){int n;return counters.TryGetValue(key,out n)?n:0;}}
  internal bool Live{get{return worker!=null&&worker.IsAlive&&hook!=IntPtr.Zero;}}
  internal void Restart(List<Rule> rules){Dispose();Apply(rules);}
- internal void SetRoutes(Dictionary<int,int> map){
+ internal void SetRoutes(Dictionary<int,int> map,Dictionary<int,AppPolicy> filters=null){
   lock(held){
-   counters.Clear();routes=map;
+   counters.Clear();routes=map;scopes=filters??new Dictionary<int,AppPolicy>();
   }
  }
  internal void Apply(List<Rule> rules){
   Rule.Validate(rules);var routes2=new Dictionary<int,int>();
+  var filters=new Dictionary<int,AppPolicy>();
   foreach(var r in rules){
+   if(r.Scope!=null){
+    if(!r.Scope.Paused){routes2[r.Old]=0;filters[r.Old]=AppPolicy.Make(r.Scope.Mode,r.Scope.Apps);}
+    continue;
+   }
    if(!r.AllowOriginal)routes2[r.Old]=0;
    if(r.New!=0)routes2[r.New]=r.DisableNew?0:r.Old;
   }
-  if(rules.Count==0){Dispose();return;}
+  if(routes2.Count==0){Dispose();return;}
   if(worker==null||!worker.IsAlive)Start();
-  SetRoutes(routes2);
+  SetRoutes(routes2,filters);
  }
  // Keep the hook message loop responsive during painting, file IO and modal dialogs.
  void Start(){
@@ -94,11 +102,17 @@ class Engine : IDisposable {
  int Route(int v,bool up,int m,bool injected,out bool repeat){
   lock(held){
    var pressed=injected?syntheticHeld:held;
+   var pass=injected?syntheticPassed:passed;
+   if(up)pass.Remove(v);
    repeat=pressed.Contains(v);
    if(up)return pressed.Remove(v)?0:-1;
    if(repeat)return 0;
+   if(pass.Contains(v))return -1;
    int key=(m<<8)|v,dest;
    if(!routes.TryGetValue(key,out dest))return -1;
+   // Pin the first decision through auto-repeat and key-up, even if focus moves.
+   AppPolicy scope;
+   if(scopes.TryGetValue(key,out scope)&&!scope.Block(CurrentImage())){pass.Add(v);return -1;}
    // A synthetic input can be blocked, but never initiate a second remapping.
    if(injected&&dest!=0)return -1;
    pressed.Add(v);hits++;
@@ -152,6 +166,6 @@ class Engine : IDisposable {
    try{pump.BeginInvoke((Action)Application.ExitThread);}catch(InvalidOperationException){}
    worker.Join();
   }
-  worker=null;pump=null;lock(held){held.Clear();syntheticHeld.Clear();downBits=0;}
+  worker=null;pump=null;lock(held){held.Clear();syntheticHeld.Clear();passed.Clear();syntheticPassed.Clear();downBits=0;}
  }
 }
