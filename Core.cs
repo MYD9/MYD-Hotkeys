@@ -8,7 +8,7 @@ using System.Text;
 using System.ComponentModel;
 using System.Web.Script.Serialization;
 [assembly:System.Reflection.AssemblyTitle("MYD 快捷键管家")]
-[assembly:System.Reflection.AssemblyVersion("2.10.0.0")]
+[assembly:System.Reflection.AssemblyVersion("2.11.0.0")]
 static class Key {
  internal static Dictionary<int,string> names=new Dictionary<int,string>();
  internal static int[] Watch;
@@ -58,9 +58,12 @@ class Rule {
  internal static bool Search(Rule rule,string text){
   return rule!=null&&rule.Scope!=null&&rule.Scope.Apps.Any(a=>a.IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0);
  }
+ public bool Background {get;set;}
+ internal bool Dormant;
+ internal string Lifetime{get{return Background?"后台常驻":Dormant?"临时已停":"临时生效";}}
  public AppPolicy Scope {get;set;}
  public Rule(){} public Rule(int old,int next){Old=old;New=next;}
- public override string ToString(){return Scope!=null?Key.Name(Old)+" · "+Scope.Summary:New==0?"已关闭 "+Key.Name(Old):Key.Name(New)+(DisableNew?" 已关闭 → ":" → ")+Key.Name(Old)+(AllowOriginal?" · 原键可用":" · 原键关闭");}
+ public override string ToString(){return Lifetime+" · "+(Scope!=null?Key.Name(Old)+" · "+Scope.Summary:New==0?"已关闭 "+Key.Name(Old):Key.Name(New)+(DisableNew?" 已关闭 → ":" → ")+Key.Name(Old)+(AllowOriginal?" · 原键可用":" · 原键关闭"));}
  internal static void Validate(IEnumerable<Rule> rules){
   HashSet<int> used=new HashSet<int>();
   if(rules.Any(r=>r==null||r.New==0&&(r.DisableNew||r.AllowOriginal)))throw new Exception("无效的快捷键状态。");

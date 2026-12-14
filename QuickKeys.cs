@@ -98,12 +98,14 @@ partial class Desk {
  internal void Flip(int key){
   if(!Key.Allow(key))return;
   Rule old=RuleFor(key);
+  if(old!=null&&old.Dormant){ChangeLifetime(key,false);return;}
   if(old!=null&&old.Scope!=null){
    var next=AppPolicy.Make(old.Scope.Mode,old.Scope.Apps,!old.Scope.Paused);
    SaveScope(key,next);return;
   }
   bool enable=!IsOn(old,key);
   var copy=old==null?new Rule(key,0):new Rule(old.Old,old.New){AllowOriginal=old.AllowOriginal,DisableNew=old.DisableNew};
+  copy.Background=Chosen(key);
   if(key==copy.Old)copy.AllowOriginal=enable;else copy.DisableNew=!enable;
   var list=rules.Where(v=>v!=old).ToList();
   if(copy.New!=0||!copy.AllowOriginal)list.Add(copy);
@@ -114,7 +116,7 @@ partial class Desk {
    if(i>=0)SelectIndex(i);
    else{appFilter="";query.Visible=true;query.Text=Key.Name(key);SetMode(7);}
   }
-  Notify(Key.Name(key)+(enable?" 已取消拦截":" 已设拦截，请按一次该组合核对本键命中次数")+(paused?"。全部规则暂停中，恢复规则后生效。":"。退出管家即停止。"));
+  Notify(Key.Name(key)+(enable?" 已取消拦截":" 已设拦截，请按一次该组合核对本键命中次数")+(paused?"。全部规则暂停中，恢复规则后生效。":copy.Background?"。关闭窗口后后台继续运行。":"。关闭窗口后停止。"));
  }
  void SingleSwitch(int k,float x,float y,float w){
   bool allowed=Key.Allow(k),on=IsOn(RuleFor(k),k);
@@ -126,6 +128,7 @@ partial class Desk {
    on=!active.Scope.Paused;
    s=!on?"已停用":paused?"已暂停":!engine.Live?"未运行":"已启用";
   }
+  if(active!=null&&active.Dormant){on=false;s="已停止";}
   Txt(s,x+1,y+27,w-68,18,!allowed?muted:paused&&!on?secondary:ink,false,1);
   Switch(x+w-57,y+13,55,28,on&&allowed,allowed);
  }

@@ -44,6 +44,7 @@ class Engine : IDisposable {
   Rule.Validate(rules);var routes2=new Dictionary<int,int>();
   var filters=new Dictionary<int,AppPolicy>();
   foreach(var r in rules){
+   if(r.Dormant)continue;
    if(r.Scope!=null){
     if(!r.Scope.Paused){routes2[r.Old]=0;filters[r.Old]=AppPolicy.Make(r.Scope.Mode,r.Scope.Apps);}
     continue;

@@ -1,6 +1,6 @@
-# MYD 快捷键管家 2.10 命令行与 Agent 接入
+# MYD 快捷键管家 2.11 命令行与 Agent 接入
 
-解压后保留 myd.exe 和 MYD-Hotkeys-v2.10.exe 在同一可写目录。无需安装、注册服务或配置网络接口。双击主程序进入图形界面。PowerShell 7、脚本及 Agent 优先调用 myd.exe，标准输出为一条 UTF-8 JSON，退出码与 code 一致。myd.exe 负责等待主程序退出并转发输出。仅携带主程序时，可用子进程捕获 MYD-Hotkeys-v2.10.exe --cli 后的输出。直接从终端运行图形 EXE 时，部分外壳不会等待它完成。
+解压后保留 myd.exe 和 MYD-Hotkeys-v2.11.exe 在同一可写目录。无需安装、注册服务或配置网络接口。双击主程序进入图形界面。PowerShell 7、脚本及 Agent 优先调用 myd.exe，标准输出为一条 UTF-8 JSON，退出码与 code 一致。myd.exe 负责等待主程序退出并转发输出。仅携带主程序时，可用子进程捕获 MYD-Hotkeys-v2.11.exe --cli 后的输出。直接从终端运行图形 EXE 时，部分外壳不会等待它完成。
 
 ## 第一次使用
 
@@ -41,6 +41,26 @@ row = call("find", "Alt+Space")["rows"][0]
 for binding in row["bindings"]:
     print(binding["app"], binding["action"], binding["id"])
 ```
+
+## 生效方式与进程控制
+
+以下示例默认预览。先检查返回内容，再对要执行的单条命令追加 --apply。当前版本包含 38 条命令。
+
+~~~powershell
+.\myd.exe block-only "Ctrl+Shift+D" --app "chrome.exe" --lifetime background
+.\myd.exe remap "Ctrl+Shift+D" "Ctrl+Shift+F16" --lifetime temporary
+.\myd.exe lifetime "Ctrl+Shift+D" background
+.\myd.exe lifetime "Ctrl+Shift+D" temporary
+.\myd.exe close
+.\myd.exe status
+.\myd.exe quit
+~~~
+
+- disable、remap、block-only 和 allow-only 可带 --lifetime temporary 或 background。省略时新建规则默认临时，修改时沿用原有方式。lifetime 用于切换已有规则。保存的临时规则会在关闭窗口后停止，下次登录时保持停用。需要在后台进程中重新启用临时规则，先 show --apply 打开窗口，再使用 lifetime CHORD temporary --apply。
+- 永久修改需使用 app-set、app-disable、app-enable 或 app-delete，并指定准确的绑定 ID。无法把运行时规则直接转换为目标软件配置。先解除冲突规则，再单独预览并确认目标绑定。
+- hide 隐藏界面并保留所有运行规则。close 请求关闭主窗口，仅在有启用的后台规则时交给新进程。quit 请求完全退出，临时和后台均停止。close 和 quit 应答代表请求已接受，交接期间可能短暂返回忙碌。稍后查询 status 验证结果，不要自动重复写入。
+- status 中 guiRunning 表示有管家进程提供命令服务，visible 表示窗口可见，backgroundProcess 表示当前是独立托盘进程，processId 可用于核实交接。temporaryRules 和 backgroundRules 是配置数量。dormantRules 是已停止的临时规则数量。rules 中 lifetime 和 dormant 对应每条规则。是否生效还取决于是否暂停、引擎状态和应用范围。
+- 离线命令仅保存配置，不会自行创建后台进程或启动项。开机自启动需单独选择，登录时只运行已确认的后台规则。
 
 ## 应用范围
 
@@ -89,7 +109,7 @@ diagnosis.observation 内的 monitored 表示临时目标组合检查是否启�
 | app-set ID --to 新键 | 修改受支持的原软件配置 |
 | app-delete ID | 清空支持的绑定。若计划恢复，优先用 app-disable。PowerToys 部分模块不支持清空 |
 | startup on / startup off | 设置或关闭当前用户登录自启动。旧版启动项请在界面确认切换 |
-| show / hide / quit | 打开或显示主窗口、收到托盘、完全退出并停止全局规则 |
+| show / hide / close / quit | 显示主窗口、隐藏、关窗并保留后台、完全退出 |
 
 scan 的 --conflicts 表示同键有多项启用的配置记录。--app 筛选按键行，同一行仍保留其他软件的候选绑定。offset 从 0 开始，limit 范围为 1 至 2432。程序不会通过模拟按键触发实际快捷键来查找占用者。
 

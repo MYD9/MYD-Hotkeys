@@ -9,9 +9,9 @@ using System.Diagnostics;
 partial class Desk {
  internal void SaveScope(int key,AppPolicy scope){
   var prior=RuleFor(key);
-  if(prior!=null&&scope.Same(prior.Scope))return;
+  if(prior!=null&&!prior.Dormant&&scope.Same(prior.Scope))return;
   var candidate=rules.Where(t=>t!=prior).ToList();
-  candidate.Add(new Rule(key,0){Scope=scope});
+  candidate.Add(new Rule(key,0){Scope=scope,Background=Chosen(key)});
   Commit(candidate);
   Notify(Key.Name(key)+"  ·  "+scope.Summary+(paused?"  ·  全部规则已暂停":"  ·  只按前台应用判断"));
  }

@@ -179,6 +179,7 @@ class Tests {
    SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
    if(args.Length>0&&args[0]=="--cli")return Agent.Run(args.Skip(1).ToArray());
    if(args.Length==1&&args[0]=="--filter-test"){Receipt.TestFilter();Console.WriteLine("payload filter OK");return 0;}
+   if(args.Length==1&&args[0]=="--write-fixture"){LifetimeTests.WriteFixture();return 0;}
    if(args.Length==1&&args[0]=="--agent-test"){
     bool first;using(var gate=new System.Threading.Mutex(true,Agent.MutexId,out first)){
      if(!first)return 6;
@@ -250,7 +251,7 @@ class Tests {
    var edit2=Edit.Apply(test,1601);File.AppendAllText(test.path," ");Reject(edit2.Undo);
    string dir=Path.Combine(Path.GetTempPath(),"MYD-profile-"+Guid.NewGuid().ToString("N"));
    Directory.CreateDirectory(dir);
-   TestCallback();AppCases(dir);StartupCases(dir);DiagnosisCases.Run(dir);ScopeTests.Run(dir);
+   TestCallback();AppCases(dir);StartupCases(dir);DiagnosisCases.Run(dir);ScopeTests.Run(dir);LifetimeTests.Run(dir);
    {
     string trial=Directory.CreateDirectory(Path.Combine(dir,"agent")).FullName;
     string config=Path.Combine(trial,"sample.json");
@@ -273,7 +274,7 @@ class Tests {
    }
    var vault=new Profiles(dir);
    var v2sample="{\"Format\":\"MYD-Hotkeys\",\"Version\":2,\"Rules\":[{\"Old\":1663,\"New\":1664}],\"Paused\":true,\"Snapshot\":null,\"SnapshotTime\":\"\"}";
-   var imported=Profile.Parse(v2sample);Assert(imported.Rules.Count==1&&imported.Version==4&&!imported.Rules[0].AllowOriginal&&!imported.Rules[0].DisableNew,"v2 migration");
+   var imported=Profile.Parse(v2sample);Assert(imported.Rules.Count==1&&imported.Version==5&&!imported.Rules[0].AllowOriginal&&!imported.Rules[0].DisableNew,"v2 migration");
    var migDir=Directory.CreateDirectory(Path.Combine(dir,"v2"));
    var v2Vault=new Profiles(migDir.FullName);File.WriteAllText(v2Vault.v2,v2sample);
    var v2State=v2Vault.Read();Assert(v2State.Rules[0].New==1664,"v2 disk migration");
@@ -327,7 +328,7 @@ class Tests {
    Reject(()=>Profile.Parse("{}"));Reject(()=>Profile.Parse("[{\"Old\":1604}]"));
    Reject(()=>Profile.Parse("[{\"Old\":1604,\"New\":1604}]"));
    Reject(()=>Profile.Parse("[{\"Old\":65,\"New\":0}]"));
-   Reject(()=>Profile.Parse(copy.Pack().Replace("\"Version\":4","\"Version\":9")));
+   Reject(()=>Profile.Parse(copy.Pack().Replace("\"Version\":5","\"Version\":9")));
    Reject(()=>vault.Export(vault.active,example));
    vault.Save(empty,copy);
    Assert(new Profiles(dir).Read().Rules.Count==2,"persistent");
@@ -376,7 +377,7 @@ class Tests {
      pick.Close();
     }
     d.Refresh();Application.DoEvents();
-    foreach(var name in new[]{"开机自启动","保存快照","导入配置","导出配置","恢复配置","全局改键","toggleKey","导出","收到托盘","重新扫描","filter","search","帮助","诊断原因","实测定位","nav:9"})
+    foreach(var name in new[]{"开机自启动","保存快照","导入配置","导出配置","恢复配置","全局改键","lifetime","toggleKey","导出","收到托盘","重新扫描","filter","search","帮助","诊断原因","实测定位","nav:9"})
       Assert(d.ControlsReady().Contains(name),"hit region "+name);
     if(d.Selected!=null&&AppSwitch.Can(d.Selected))Assert(d.ControlsReady().Contains("appSwitch"),"app toggle region");
     d.query.Text="Ctrl+Shift+Z";

@@ -14,7 +14,7 @@ using Microsoft.Win32.SafeHandles;
 static class Agent {
  internal const string MutexId=@"Local\MYD-Hotkeys-v1";
  static readonly UTF8Encoding Utf=new UTF8Encoding(false,true);
- static string PipeName{get{return "MYD-Hotkeys-210-"+Process.GetCurrentProcess().SessionId+"-"+Cli.Id(Application.ExecutablePath.ToUpperInvariant()+WindowsIdentity.GetCurrent().User.Value);}}
+ static string PipeName{get{return "MYD-Hotkeys-211-"+Process.GetCurrentProcess().SessionId+"-"+Cli.Id(Application.ExecutablePath.ToUpperInvariant()+WindowsIdentity.GetCurrent().User.Value);}}
  [DllImport("kernel32.dll")] static extern bool GetNamedPipeClientProcessId(SafePipeHandle h,out int pid);
  [DllImport("kernel32.dll")] static extern bool GetNamedPipeServerProcessId(SafePipeHandle h,out int pid);
  [DllImport("kernel32.dll")] static extern bool AttachConsole(int pid);
@@ -40,7 +40,7 @@ static class Agent {
   int n=BitConverter.ToInt32(Read(stream,4),0);if(n<1||n>max)throw new InvalidDataException("消息长度无效");
   return Utf.GetString(Read(stream,n));
  }
- static string Remote(string[] args){
+ internal static string Remote(string[] args){
   using(var client=new NamedPipeClientStream(".",PipeName,PipeDirection.InOut,PipeOptions.None,TokenImpersonationLevel.Identification)){
    try{client.Connect(2200);}
    catch(TimeoutException){throw new CliError(6,"管家启动中、旧版或另一目录正在运行。请稍后重试，或退出其他版本。");}
@@ -76,7 +76,7 @@ static class Agent {
  internal static int Run(string[] args){
   string result;
   try{
-   using(var queue=new Mutex(false,@"Local\MYD-Hotkeys-v210-commands")){
+   using(var queue=new Mutex(false,@"Local\MYD-Hotkeys-v211-commands")){
     try{if(!queue.WaitOne(15000))throw new CliError(6,"其他命令正在执行。");}catch(AbandonedMutexException){}
     try{result=Execute(args);}finally{queue.ReleaseMutex();}
    }
@@ -115,13 +115,17 @@ static class Agent {
         result=(string)desk.Invoke(new Func<string>(delegate{
          try{
           if(desk.CliBusy)throw new CliError(6,"管家正在扫描或等待确认，请稍后重试。");
-          if(c.cmd=="quit"&&c.apply){close=true;return Cli.Reply(0,new{command="quit",applied=true});}
+          if((c.cmd=="quit"||c.cmd=="close")&&c.apply){
+           if(c.cmd=="close"&&desk.Resident)throw new CliError(4,"当前已在后台运行。");
+           close=true;desk.ExitAll=c.cmd=="quit";
+           return Cli.Reply(0,new{command=c.cmd,applied=true,backgroundRequested=!desk.ExitAll&&desk.WantsResident});
+          }
           return Cli.Reply(0,c.Run(desk.profiles,desk.startup,desk,scan));
          }catch(Exception ex){return Cli.Failure(ex);}
         }));
        }catch(Exception e){result=Cli.Failure(e);}
        Send(pipe,result);
-       if(close){desk.BeginInvoke((Action)desk.Close);return;}
+       if(close)desk.BeginInvoke((Action)desk.Close);
       }
      }
     }catch(Exception){Thread.Sleep(120);}

@@ -35,7 +35,7 @@ sealed class Diagnostic {
   var enabled=r.items.Where(b=>Scope(b)!="disabled").ToArray();
   var global=enabled.Where(b=>Scope(b)=="global").ToArray();
   bool inUse=r.error==1409;
-  bool manager=live&&rule!=null&&(!Desk.IsOn(rule,r.key)||rule.New==r.key);
+  bool manager=live&&rule!=null&&!rule.Dormant&&(!Desk.IsOn(rule,r.key)||rule.New==r.key);
   int running=global.Where(b=>Running(inv,b)=="running").Select(b=>b.process).Distinct(StringComparer.OrdinalIgnoreCase).Count();
   if(running>=2||manager&&(inUse||running>0))return "high";
   if(global.Length>1||manager&&enabled.Length>0||enabled.Length>1&&enabled.Any(b=>Scope(b)!="local")
@@ -61,7 +61,9 @@ sealed class Diagnostic {
    else if(obs.foreground!=null)steps.Add("窗口切换只是响应线索。手动退出该应用再重新扫描，检查占用是否释放。");
   }
   d.manager=rule==null?"no_rule":paused?"paused":!live?"offline":!Desk.IsOn(rule,r.key)?"block":rule.New==r.key?"remap":"pass";
-  if(rule!=null&&rule.Scope!=null){
+  if(rule!=null&&rule.Dormant){
+   d.manager="temporary_stopped";d.managerActive=false;facts.Add("临时规则已停止。打开管家并选择临时生效可再次启用。");
+  }else if(rule!=null&&rule.Scope!=null){
    var policy=rule.Scope;d.manager=policy.Paused?"scope_disabled":paused?"paused":!live?"offline":"scope_"+policy.Mode;
    facts.Add("前台应用范围为"+policy.Summary+"。"+(policy.Paused?"此过滤已停用。":paused?"所有规则已暂停。":!live?"引擎未运行。":"累计拦截 "+hits+" 次。"));
    steps.Add("按下快捷键前先切换到目标窗口。放行只表示管家不拦截，其他软件已注册的全局热键仍可能响应。");

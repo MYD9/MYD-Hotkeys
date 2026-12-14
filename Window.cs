@@ -22,8 +22,8 @@ partial class Desk:Surface {
  readonly NotifyIcon tray=new NotifyIcon();
  readonly Timer timer=new Timer();
  readonly ToolTip tips=new ToolTip{AutoPopDelay=11000,InitialDelay=450};
- internal Desk(bool test=false,string dir=null,string loginToken=null){
-  Text="MYD 快捷键管家 2.10";canSize=true;
+ internal Desk(bool test=false,string dir=null,string loginToken=null,bool resident=false){
+  Text="MYD 快捷键管家 2.11";canSize=true;
   profiles=new Profiles(dir??AppDomain.CurrentDomain.BaseDirectory);
   var a=Screen.PrimaryScreen.WorkingArea;
   using(var dc=CreateGraphics())natural=Math.Max(.72f,dc.DpiX/144f);
@@ -38,6 +38,7 @@ partial class Desk:Surface {
   ready=true;SizeUI();RoundBounds();
   startup=new StartupLink(test?dir:Environment.GetFolderPath(Environment.SpecialFolder.Startup),Application.ExecutablePath);
   ReadStartup();
+  Resident=resident;
   if(test)return;
   if(loginToken!=null){ShowInTaskbar=false;WindowState=FormWindowState.Minimized;}
   Activated+=delegate{ReadStartup();};
@@ -46,8 +47,8 @@ partial class Desk:Surface {
   startupMenu=new ToolStripMenuItem("开机自启动");startupMenu.Click+=delegate{Run(ToggleStartup);};
   menu.Items.Add(startupMenu);menu.Opening+=delegate{ReadStartup();};
   foreach(ToolStripItem it in menu.Items)it.Padding=new Padding(6,6,10,6);
-  menu.Items.Add("退出并停止规则",null,(s1,e)=>Close());tray.ContextMenuStrip=menu;
-  Shown+=delegate{
+  menu.Items.Add("退出并停止规则",null,(s1,e)=>{ExitAll=true;Close();});tray.ContextMenuStrip=menu;
+  if(!resident)Shown+=delegate{
    tray.Visible=true;
    if(LoadState(loginToken))Hide();
    else if(loginToken!=null)Reveal();
@@ -55,7 +56,7 @@ partial class Desk:Surface {
    Scan();
    Agent.Listen(this);
   };
-  int count=0;timer.Interval=400;timer.Tick+=delegate{if(engine.hits!=count){count=engine.hits;Invalidate();}if(engine.failed!=0){engine.failed=0;Notify("改键输入未成功，请检查目标窗口权限。");tray.ShowBalloonTip(3000,Text,status,ToolTipIcon.Warning);}};timer.Start();
+  int count=0;timer.Interval=400;timer.Tick+=delegate{if(engine.hits!=count){count=engine.hits;Invalidate();}if(engine.failed!=0){engine.failed=0;Notify("改键输入未成功，请检查目标窗口权限。");tray.ShowBalloonTip(3000,Text,status,ToolTipIcon.Warning);}};if(!resident)timer.Start();
  }
  Font searchFont;
  float natural=1;
@@ -108,7 +109,8 @@ partial class Desk:Surface {
   string prior=hovered;base.OnMouseMove(e);if(drag){MoveBar(e.Y/scale);return;}
   if(prior==hovered)return;
   string tip="";int i;
-  if(hovered=="开机自启动")tip=startupIssue!=""?startupIssue:otherVersion!=null?"当前启动项指向 "+otherVersion:"登录 Windows 后自动运行并收到托盘。仅影响当前用户。";
+  if(hovered=="lifetime")tip="临时规则关闭窗口即停。后台规则由独立托盘进程运行。永久修改写入所选软件。";
+  else if(hovered=="开机自启动")tip=startupIssue!=""?startupIssue:otherVersion!=null?"当前启动项指向 "+otherVersion:"登录 Windows 后自动运行并收到托盘。仅影响当前用户。";
   else if(hovered=="重启拦截")tip="重新加载当前全局规则，清零本轮计数。不会改写软件配置。";
   else if(hovered=="应用范围"||hovered=="编辑范围")tip="选择前台进程，设置仅拦截或仅放行。管家运行时生效。";
   else if(hovered=="toggleKey"&&Current!=null&&RuleFor(Current.key)!=null&&RuleFor(Current.key).Scope!=null)tip="启用或停用当前应用范围。停用时保留名单并放行。";
@@ -227,6 +229,7 @@ partial class Desk:Surface {
    var rule=RuleFor(r.key);if(rule!=null&&rule.Scope!=null)s=(paused?"暂停 · ":"")+rule.Scope.Summary;else if(rule!=null)s=(paused?"暂停 · ":"")+(!IsOn(rule,r.key)?"拦截 · "+s:rule.New==r.key?"改键 → "+Key.Name(rule.Old):"原键可用 · "+s);
    IconAt(AppIcon(b),c3+12,cy,24,ink);
    float max=leftEnd-c3-59-(r.items.Count>1&&rule==null?47:0);
+   if(rule!=null)s=rule.Lifetime+" · "+s;else if(b!=null&&(b.off||b.origin!=0))s="永久修改 · "+s;
    Txt(s,c3+35,cy,max,18,rule!=null&&rule.Scope!=null?accent:!paused&&!IsOn(rule,r.key)?danger:b==null&&rule==null?secondary:ink);
    if(r.items.Count>1&&rule==null){float bx=c3+35+Math.Min(max,Measure(s,18))+7;Box(bx,cy-13,40,26,6,White(160),line);Txt("+"+(r.items.Count-1),bx,cy,40,16,accent,false,1,true);}
   }
@@ -270,20 +273,20 @@ partial class Desk:Surface {
   ButtonAt("实测定位","radar",x+(w+12)/2,311,(w-12)/2,38,loading||testing||!Key.Allow(r.key)?null:(Action)MeasureKey,0,17);
   bool scoped=rule!=null&&rule.Scope!=null;
   Txt(scoped?"按应用过滤":"全局规则",x,404,131,20,ink,true);
-  Txt(paused?"已暂停":"运行时生效",x+120,404,w-256,16,secondary,false,1);
+  LifetimeButton(r.key,x+w-265,385);
   ButtonAt(scoped?"编辑范围":"应用范围","apps",x+w-134,384,134,40,Key.Allow(r.key)&&!testing?(Action)EditScope:null,0,17);
   float half=(w-18)/2;
   if(scoped)ButtonAt(rule.Scope.Caption+" "+rule.Scope.Apps.Length+" 项","filter",x,449,half,54,EditScope,0,18);
   else ButtonAt("全局改键","edit",x,449,half,54,editRule?(Action)(()=>SetRule()):null,0,19);
   SingleSwitch(r.key,x+half+18,449,half);
-  ButtonAt("解除规则","undo",x,515,152,44,rule==null?null:(Action)Remove,3);
-  if(rule!=null&&!paused&&(!IsOn(rule,r.key)||rule.New==r.key)){
+  ButtonAt("解除规则","undo",x,515,132,44,rule==null?null:(Action)Remove,3);
+  if(rule!=null&&!rule.Dormant&&!paused&&(!IsOn(rule,r.key)||rule.New==r.key)){
    int count=engine.Count(r.key);
    Txt(!engine.Live?"未运行":count==0?"本键未命中":"本键命中 "+count+" 次",x+135,537,w-238,16,count>0?ink:secondary,false,1);
    ButtonAt("重启拦截","",x+w-102,517,102,40,RestartRules,4,17);
-  }else Txt(paused?"全局规则已暂停":scoped?"过滤停用 · 所有应用放行":"全局放行 · 不改变软件设置",x+149,537,w-149,15,secondary,false,2);
+  }else Txt(rule!=null&&rule.Dormant?"临时已停 · 点击开关重新启用":paused?"全局规则已暂停":scoped?"过滤停用 · 所有应用放行":Chosen(r.key)?"关闭窗口后由托盘进程接管":"临时规则随窗口关闭而停止",x+149,537,w-149,15,secondary,false,2);
   Txt("仅此软件",x,615,141,21,ink,true);
-  Txt(r.items.Count==0?"未找到软件配置":(AppSwitch.Can(Selected)?"退出管家仍保留":"配置来源")+"   ·   "+r.items.Count+" 项",x+138,615,w-138,17,secondary,false,2);
+  Txt(r.items.Count==0?"未找到软件配置":(AppSwitch.Can(Selected)?"永久修改 · 退出后保留":"只读来源")+"   ·   "+r.items.Count+" 项",x+138,615,w-138,17,secondary,false,2);
   var b=Selected;bool hot=Add("sources",x,645,w,46,b==null?null:(Action)(()=>MenuAt(r.items.Select(v=>v.ToString()),source,x,693,i=>{if(Current==r){source=i;Invalidate();}})));
   Box(x,645,w,46,6,hot?back:paper,line,1.3f);IconAt(AppIcon(b),x+30,668,26,ink);
   Txt(b==null?"暂无匹配配置":b.app+" · "+b.action,x+60,668,w-110,19,ink);IconAt("down",x+w-26,668,20,ink);

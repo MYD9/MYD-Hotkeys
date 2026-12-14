@@ -80,12 +80,12 @@ static class ScopeTests {
   }
   var profile=new Profile{Rules=new List<Rule>{r}};
   var copy=Profile.Parse(profile.Pack());
-  Check(copy.Version==4&&copy.Rules.Single().Scope.Same(block),"v4 roundtrip");
+  Check(copy.Version==5&&copy.Rules.Single().Scope.Same(block),"v5 roundtrip");
   Reject(()=>Profile.Parse(profile.Pack().Replace("\"block\"","\"unknown\"")));
   Reject(()=>Profile.Parse(profile.Pack().Replace("\"Apps\"","\"Other\"")));
   string v3="{\"Format\":\"MYD-Hotkeys\",\"Version\":3,\"Rules\":[{\"Old\":1604,\"New\":0,\"AllowOriginal\":false,\"DisableNew\":false}],\"Snapshot\":null,\"SnapshotTime\":\"\",\"Paused\":false}";
   var store=new Profiles(Directory.CreateDirectory(Path.Combine(folder,"v29-real")).FullName);
-  File.WriteAllText(store.v29,v3);var old=store.Read();Check(old.Version==4&&old.Rules[0].Scope==null,"v3 migration");
+  File.WriteAllText(store.v29,v3);var old=store.Read();Check(old.Version==5&&old.Rules[0].Scope==null,"v3 migration");
   store.Save(old,copy);Check(File.ReadAllText(store.v29)==v3&&Profile.Parse(Store.Load(store.previous)).Rules[0].Scope==null,"preserve prior");
   Check(StartupLink.Approval(old)!=StartupLink.Approval(copy),"startup approval reflects scope");
   using(var d=new TestDesk(Directory.CreateDirectory(Path.Combine(folder,"scope-window")).FullName)){

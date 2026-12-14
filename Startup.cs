@@ -88,7 +88,7 @@ partial class Desk {
     startup.Disable();Notify("开机自启动已关闭。本次运行不受影响。");
    }else{
     string msg=otherVersion==null?"":"现有启动项指向\n"+otherVersion+"\n将切换到当前版本。\n\n";
-    if(!Confirm(msg+"登录 Windows 后自动启动并收到托盘？\n"+startup.exe+"\n\n仅对当前用户生效。已确认的全局规则将按保存的状态加载。关闭开关可移除启动项。"))return;
+    if(!Confirm(msg+"登录 Windows 后自动启动并收到托盘？\n"+startup.exe+"\n\n仅对当前用户生效。只运行已确认的后台常驻规则，临时规则保持停止。关闭开关可移除启动项。"))return;
     startup.Save(state,otherVersion);Notify("已添加到当前用户的启动文件夹。下次登录后从托盘打开。");
    }
   }finally{ReadStartup();}
